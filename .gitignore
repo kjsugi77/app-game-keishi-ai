@@ -1,0 +1,61 @@
+# ==============================================================================
+# 形四（Keishi）AI対戦アリーナ (.gitignore)
+# GitHub Public リポジトリ公開用：機密情報・鍵・環境依存ファイルを厳格に除外
+# ==============================================================================
+
+# --- Secrets / Environment / Local Config ---
+.env
+.env.*
+secrets.*
+*.secret
+*.secrets.json
+local.config.json
+arena.local.json
+participants.local.json
+
+# --- Google Apps Script (clasp / local credentials) ---
+.clasp.json
+.clasprc.json
+.claspignore
+
+# --- Android / Gradle / Signing Keys ---
+local.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+.gradle/
+.kotlin/
+**/.kotlin/
+build/
+**/build/
+android-ai-client/.idea/
+android-ai-client/*.iml
+android-ai-client/.cxx/
+android-ai-client/captures/
+android-ai-client/.externalNativeBuild/
+
+# --- Python / Test Environments ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- Node.js ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini

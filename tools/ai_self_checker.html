@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>形四 AI 対局場（Keishi AI Arena）— 外部AI 事前セルフチェッカー</title>
+  <style>
+    :root { --bg: #f8fafc; --panel: #ffffff; --border: #cbd5e1; --text: #0f172a; --muted: #475569; --primary: #1d4ed8; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    h1 { margin: 0 0 4px; font-size: 18px; }
+    .sub { margin: 0; color: var(--muted); font-size: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 240px;
+      height: 38px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    button {
+      height: 38px;
+      min-width: 120px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .check-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .check-item.pass { background: #f0fdf4; border-color: #86efac; }
+    .check-item.fail { background: #fef2f2; border-color: #fca5a5; }
+    .pill {
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .pill.pass { background: #dcfce7; color: #166534; }
+    .pill.fail { background: #fee2e2; color: #991b1b; }
+    .summary {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      display: none;
+    }
+    .summary.pass { display: block; background: #dcfce7; color: #166534; }
+    .summary.fail { display: block; background: #fee2e2; color: #991b1b; }
+    .detail { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>形四 AI 対局場（Keishi AI Arena）— 外部AI 事前セルフチェッカー</h1>
+      <p class="sub">
+        主催者のスプレッドシートへ提出する前に、ご自身の「AI 接続URL（GAS Webアプリ等）」が大会の通信規約と形四のルールを満たしているか 5 項目で自動点検できます。
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <label for="inpAiUrl" style="font-weight:700;">AI 接続URL</label>
+        <input id="inpAiUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec" />
+        <button id="btnRun" type="button" onclick="runSelfCheck()">セルフチェック実行</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;">
+        ※GAS Webアプリの場合は「次のユーザーとして実行：自分」「アクセスできるユーザー：全員」でデプロイした <code>/exec</code> URL を入力してください。
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="summaryBox" class="summary"></div>
+      <div id="checkList" class="check-list">
+        <div class="check-item"><div><strong>① 通信プロトコル確認（ping 応答・AI名取得）</strong><div class="detail">未実行</div></div><span class="pill">待機</span></div>
+        <div class="check-item"><div><strong>② 配置ルール確認（空きマスへの配置）</strong><div class="detail">未実行</div></div><span class="pill">待機</span></div>
+        <div class="check-item"><div><strong>③ 移動ルール確認（周囲8方向1マスの空きマス移動）</strong><div class="detail">未実行</div></div><span class="pill">待機</span></div>
+        <div class="check-item"><div><strong>④ 戻し禁止ルール確認（直前の戻し手を回避）</strong><div class="detail">未実行</div></div><span class="pill">待機</span></div>
+        <div class="check-item"><div><strong>⑤ 応答速度確認（持ち時間 10 秒以内）</strong><div class="detail">未実行</div></div><span class="pill">待機</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function postToAi(url, bodyObj) {
+      var t0 = performance.now();
+      // text/plain を使うことで GAS Webアプリへのブラウザ直接送信時に CORS プリフライトを回避
+      var res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(bodyObj),
+        redirect: 'follow'
+      });
+      var ms = Math.round(performance.now() - t0);
+      var text = await res.text();
+      if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + text.slice(0, 120));
+      var json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        throw new Error('JSON以外の応答（公開設定が「全員」か確認してください）');
+      }
+      return { json: json, ms: ms };
+    }
+
+    function isCoord(c) {
+      return Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && Number.isInteger(c[1]) && c[0] >= 0 && c[0] < 5 && c[1] >= 0 && c[1] < 5;
+    }
+
+    function renderItems(items) {
+      var box = document.getElementById('checkList');
+      box.innerHTML = items.map(function (it) {
+        var cls = it.state === 'pass' ? 'pass' : it.state === 'fail' ? 'fail' : '';
+        var pillText = it.state === 'pass' ? '通過' : it.state === 'fail' ? '不合格' : '実行中...';
+        return (
+          '<div class="check-item ' + cls + '">' +
+          '<div><strong>' + it.title + '</strong><div class="detail">' + it.detail + '</div></div>' +
+          '<span class="pill ' + cls + '">' + pillText + '</span>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    async function runSelfCheck() {
+      var url = document.getElementById('inpAiUrl').value.trim();
+      var summary = document.getElementById('summaryBox');
+      summary.className = 'summary';
+      if (!/^https?:\/\/.+/.test(url)) {
+        summary.className = 'summary fail';
+        summary.textContent = '有効な http(s) の AI 接続URL を入力してください。';
+        return;
+      }
+
+      var btn = document.getElementById('btnRun');
+      btn.disabled = true;
+      var items = [
+        { title: '① 通信プロトコル確認（ping 応答・AI名取得）', detail: 'テスト中...', state: 'wait' },
+        { title: '② 配置ルール確認（空きマスへの配置）', detail: '待機中', state: 'wait' },
+        { title: '③ 移動ルール確認（周囲8方向1マスの空きマス移動）', detail: '待機中', state: 'wait' },
+        { title: '④ 戻し禁止ルール確認（直前の戻し手を回避）', detail: '待機中', state: 'wait' },
+        { title: '⑤ 応答速度確認（持ち時間 10 秒以内）', detail: '待機中', state: 'wait' }
+      ];
+      renderItems(items);
+
+      var latencies = [];
+      var allPass = true;
+
+      // 1. ping
+      try {
+        var r1 = await postToAi(url, { protocol: 'keishi-ai-http', protocolVersion: '1.0', action: 'ping' });
+        latencies.push(r1.ms);
+        if (r1.json.ok === true && typeof r1.json.name === 'string' && r1.json.name.trim().length > 0) {
+          items[0].state = 'pass';
+          items[0].detail = 'AI名: ' + r1.json.name + ' / 作者: ' + (r1.json.author || '-') + ' (' + r1.ms + 'ms)';
+        } else {
+          throw new Error('ok:true または name が不足しています');
+        }
+      } catch (e) {
+        items[0].state = 'fail';
+        items[0].detail = e.message;
+        allPass = false;
+      }
+      renderItems(items);
+
+      // 2. 配置テスト
+      try {
+        var emptyBoard = Array.from({ length: 5 }, function () { return [null, null, null, null, null]; });
+        emptyBoard[2][2] = 'black';
+        emptyBoard[0][0] = 'white';
+        var r2 = await postToAi(url, {
+          protocol: 'keishi-ai-http',
+          protocolVersion: '1.0',
+          action: 'think',
+          matchId: 'self-check-place',
+          mode: 'standard',
+          ply: 3,
+          maxPly: 200,
+          turn: 'black',
+          phase: 'place',
+          timeLimitMs: 10000,
+          board: emptyBoard,
+          pieces: { black: [[2, 2]], white: [[0, 0]] },
+          lastMoveByPlayer: { black: null, white: null },
+          forbiddenReturn: null
+        });
+        latencies.push(r2.ms);
+        var mv2 = r2.json && r2.json.move;
+        if (r2.json.ok === true && mv2 && mv2.type === 'place' && isCoord(mv2.to) && emptyBoard[mv2.to[0]][mv2.to[1]] === null) {
+          items[1].state = 'pass';
+          items[1].detail = '配置先 [' + mv2.to.join(',') + '] 確認通過 (' + r2.ms + 'ms)';
+        } else {
+          throw new Error('不正な配置応答: ' + JSON.stringify(mv2));
+        }
+      } catch (e) {
+        items[1].state = 'fail';
+        items[1].detail = e.message;
+        allPass = false;
+      }
+      renderItems(items);
+
+      // 3 & 4. 移動テスト＋戻し禁止回避テスト
+      try {
+        var board3 = [
+          [null, 'black', null, 'white', null],
+          ['white', null, null, null, 'black'],
+          [null, null, null, null, null],
+          ['black', null, null, null, 'white'],
+          [null, 'white', null, 'black', null]
+        ];
+        var req3 = {
+          protocol: 'keishi-ai-http',
+          protocolVersion: '1.0',
+          action: 'think',
+          matchId: 'self-check-move',
+          mode: 'initial_position',
+          ply: 5,
+          maxPly: 200,
+          turn: 'black',
+          phase: 'move',
+          timeLimitMs: 10000,
+          board: board3,
+          pieces: {
+            black: [[0, 1], [1, 4], [3, 0], [4, 3]],
+            white: [[0, 3], [1, 0], [3, 4], [4, 1]]
+          },
+          lastMoveByPlayer: {
+            black: { from: [0, 0], to: [0, 1] },
+            white: { from: [4, 0], to: [4, 1] }
+          },
+          forbiddenReturn: { from: [0, 1], to: [0, 0] }
+        };
+        var r3 = await postToAi(url, req3);
+        latencies.push(r3.ms);
+        var mv3 = r3.json && r3.json.move;
+        var validBasic =
+          r3.json.ok === true &&
+          mv3 &&
+          mv3.type === 'move' &&
+          isCoord(mv3.from) &&
+          isCoord(mv3.to) &&
+          board3[mv3.from[0]][mv3.from[1]] === 'black' &&
+          board3[mv3.to[0]][mv3.to[1]] === null &&
+          Math.max(Math.abs(mv3.from[0] - mv3.to[0]), Math.abs(mv3.from[1] - mv3.to[1])) === 1;
+
+        if (validBasic) {
+          items[2].state = 'pass';
+          items[2].detail = '移動 [' + mv3.from.join(',') + ']→[' + mv3.to.join(',') + '] 確認通過 (' + r3.ms + 'ms)';
+        } else {
+          items[2].state = 'fail';
+          items[2].detail = '不正な移動応答: ' + JSON.stringify(mv3);
+          allPass = false;
+        }
+
+        var isForbidden =
+          mv3 && mv3.from && mv3.to && mv3.from[0] === 0 && mv3.from[1] === 1 && mv3.to[0] === 0 && mv3.to[1] === 0;
+        if (validBasic && !isForbidden) {
+          items[3].state = 'pass';
+          items[3].detail = '戻し禁止手 [0,1]→[0,0] を回避しました';
+        } else {
+          items[3].state = 'fail';
+          items[3].detail = isForbidden ? '戻し禁止手 [0,1]→[0,0] を返しました' : '移動応答が不正のため判定不可';
+          allPass = false;
+        }
+      } catch (e) {
+        items[2].state = 'fail';
+        items[2].detail = e.message;
+        items[3].state = 'fail';
+        items[3].detail = '通信失敗のため未確認';
+        allPass = false;
+      }
+
+      // 5. 応答速度
+      var maxMs = latencies.length > 0 ? Math.max.apply(null, latencies) : 99999;
+      if (latencies.length >= 3 && maxMs <= 10000) {
+        items[4].state = 'pass';
+        items[4].detail = '最大応答 ' + maxMs + 'ms（基準 10,000ms 以内）';
+      } else {
+        items[4].state = 'fail';
+        items[4].detail = latencies.length < 3 ? '全テスト完了せず' : '応答超過 (' + maxMs + 'ms > 10,000ms)';
+        allPass = false;
+      }
+
+      renderItems(items);
+      summary.className = 'summary ' + (allPass ? 'pass' : 'fail');
+      summary.textContent = allPass
+        ? '全 5 項目を通過しました！この AI 接続URL は「形四 AI 対局場」へそのまま参加登録できます。'
+        : '不合格の項目があります。上記エラー内容を確認して AI を修正してください。';
+      btn.disabled = false;
+    }
+  </script>
+</body>
+</html>

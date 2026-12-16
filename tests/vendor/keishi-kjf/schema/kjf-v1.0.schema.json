@@ -1,0 +1,829 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kjf:schema:1.0",
+  "title": "KJF v1.0 - Keishi JSON Format",
+  "description": "準形四の対局記録形式。盤面スナップショットを着手ごとに保持する。",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "header",
+    "players",
+    "games",
+    "result"
+  ],
+  "properties": {
+    "format": {
+      "const": "KJF"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "header": {
+      "type": "object",
+      "required": [
+        "matchType",
+        "rules"
+      ],
+      "properties": {
+        "matchType": {
+          "enum": [
+            "two-game",
+            "single"
+          ],
+          "default": "two-game"
+        },
+        "rules": {
+          "const": "jun-keishi"
+        },
+        "event": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "site": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "players": {
+      "type": "object",
+      "required": [
+        "p1",
+        "p2"
+      ],
+      "properties": {
+        "p1": {
+          "$ref": "#/$defs/player"
+        },
+        "p2": {
+          "$ref": "#/$defs/player"
+        }
+      },
+      "additionalProperties": false
+    },
+    "games": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2
+    },
+    "result": {
+      "$ref": "#/$defs/matchResult"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "header": {
+            "properties": {
+              "matchType": {
+                "const": "single"
+              }
+            },
+            "required": [
+              "matchType"
+            ]
+          }
+        },
+        "required": [
+          "header"
+        ]
+      },
+      "then": {
+        "properties": {
+          "games": {
+            "minItems": 1,
+            "maxItems": 1,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/game1"
+              }
+            ],
+            "items": false
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "result": {
+                  "properties": {
+                    "status": {
+                      "const": "finished"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "result"
+              ]
+            },
+            "then": {
+              "properties": {
+                "result": {
+                  "properties": {
+                    "reason": {
+                      "const": "single_game"
+                    }
+                  }
+                },
+                "games": {
+                  "prefixItems": [
+                    {
+                      "properties": {
+                        "result": {
+                          "properties": {
+                            "status": {
+                              "const": "finished"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "header": {
+            "properties": {
+              "matchType": {
+                "const": "two-game"
+              }
+            },
+            "required": [
+              "matchType"
+            ]
+          }
+        },
+        "required": [
+          "header"
+        ]
+      },
+      "then": {
+        "properties": {
+          "games": {
+            "minItems": 1,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/twoGame1"
+              },
+              {
+                "$ref": "#/$defs/twoGame2"
+              }
+            ],
+            "items": false
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "games": {
+                  "minItems": 2
+                }
+              },
+              "required": [
+                "games"
+              ]
+            },
+            "then": {
+              "properties": {
+                "games": {
+                  "prefixItems": [
+                    {
+                      "properties": {
+                        "result": {
+                          "properties": {
+                            "status": {
+                              "const": "finished"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "result": {
+                  "properties": {
+                    "status": {
+                      "const": "finished"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "result"
+              ]
+            },
+            "then": {
+              "properties": {
+                "result": {
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "two_wins",
+                        "split",
+                        "drawn_game"
+                      ]
+                    }
+                  }
+                },
+                "games": {
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "properties": {
+                        "result": {
+                          "properties": {
+                            "status": {
+                              "const": "finished"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "result": {
+                          "properties": {
+                            "status": {
+                              "const": "finished"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "coord": {
+      "type": "string",
+      "pattern": "^[1-5][1-5]$"
+    },
+    "board": {
+      "type": "object",
+      "required": [
+        "B",
+        "W"
+      ],
+      "properties": {
+        "B": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coord"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "W": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coord"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "player": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "human",
+            "engine",
+            "unknown"
+          ]
+        },
+        "engine": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "budget": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "parameters": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "initial": {
+      "type": "object",
+      "required": [
+        "first",
+        "board"
+      ],
+      "properties": {
+        "first": {
+          "enum": [
+            "B",
+            "W"
+          ]
+        },
+        "board": {
+          "$ref": "#/$defs/board"
+        }
+      },
+      "additionalProperties": false
+    },
+    "move": {
+      "type": "object",
+      "required": [
+        "color",
+        "board"
+      ],
+      "properties": {
+        "color": {
+          "enum": [
+            "B",
+            "W"
+          ]
+        },
+        "board": {
+          "$ref": "#/$defs/board"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "gameResult": {
+      "type": "object",
+      "required": [
+        "status",
+        "winner",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "playing",
+            "finished",
+            "interrupted"
+          ]
+        },
+        "winner": {
+          "enum": [
+            "p1",
+            "p2",
+            null
+          ]
+        },
+        "reason": {
+          "enum": [
+            "square",
+            "prohibited_return",
+            "resignation",
+            "timeout",
+            "unknown",
+            "draw",
+            "move_limit",
+            "interrupted",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "playing"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "winner": {
+                "type": "null"
+              },
+              "reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "interrupted"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "winner": {
+                "type": "null"
+              },
+              "reason": {
+                "const": "interrupted"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "finished"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "if": {
+              "properties": {
+                "winner": {
+                  "type": "null"
+                }
+              },
+              "required": [
+                "winner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "draw",
+                    "move_limit"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "square",
+                    "prohibited_return",
+                    "resignation",
+                    "timeout",
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "matchResult": {
+      "type": "object",
+      "required": [
+        "status",
+        "winner",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "playing",
+            "finished",
+            "interrupted"
+          ]
+        },
+        "winner": {
+          "enum": [
+            "p1",
+            "p2",
+            null
+          ]
+        },
+        "reason": {
+          "enum": [
+            "two_wins",
+            "split",
+            "drawn_game",
+            "single_game",
+            "interrupted",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "playing"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "winner": {
+                "type": "null"
+              },
+              "reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "interrupted"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "winner": {
+                "type": "null"
+              },
+              "reason": {
+                "const": "interrupted"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "finished"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "two_wins",
+                  "split",
+                  "drawn_game",
+                  "single_game"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "const": "two_wins"
+                    }
+                  },
+                  "required": [
+                    "reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "winner": {
+                      "enum": [
+                        "p1",
+                        "p2"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "reason": {
+                      "enum": [
+                        "split",
+                        "drawn_game"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reason"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "winner": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "gameNo",
+        "black",
+        "white",
+        "initial",
+        "moves",
+        "result"
+      ],
+      "properties": {
+        "gameNo": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "black": {
+          "enum": [
+            "p1",
+            "p2"
+          ]
+        },
+        "white": {
+          "enum": [
+            "p1",
+            "p2"
+          ]
+        },
+        "initial": {
+          "$ref": "#/$defs/initial"
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/move"
+          }
+        },
+        "result": {
+          "$ref": "#/$defs/gameResult"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "black": {
+              "const": "p1"
+            },
+            "white": {
+              "const": "p2"
+            }
+          }
+        },
+        {
+          "properties": {
+            "black": {
+              "const": "p2"
+            },
+            "white": {
+              "const": "p1"
+            }
+          }
+        }
+      ]
+    },
+    "game1": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/game"
+        },
+        {
+          "properties": {
+            "gameNo": {
+              "const": 1
+            }
+          }
+        }
+      ]
+    },
+    "twoGame1": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/game1"
+        },
+        {
+          "properties": {
+            "initial": {
+              "properties": {
+                "first": {
+                  "const": "B"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "twoGame2": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/game"
+        },
+        {
+          "properties": {
+            "gameNo": {
+              "const": 2
+            },
+            "initial": {
+              "properties": {
+                "first": {
+                  "const": "W"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>形四 AI 対局場</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --danger: #dc2626;
+      --success: #15803d;
+      --board-bg: #f5efe2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 8px 10px 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .badge.playing { background: #dbeafe; color: #1d4ed8; }
+    .badge.finished { background: #dcfce7; color: #166534; }
+    .badge.history { background: #f3e8ff; color: #6b21a8; }
+    .badge.interrupted { background: #fee2e2; color: #991b1b; }
+
+    /* Main 2-column grid */
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 312px minmax(0, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+      min-height: 0;
+      width: 100%;
+    }
+    @media (max-width: 680px) {
+      .main { grid-template-columns: minmax(0, 1fr); }
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+      min-width: 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* Players banner */
+    .players-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+    }
+    .player-box {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      border-radius: 7px;
+      border: 2px solid transparent;
+      background: #f1f5f9;
+      min-width: 0;
+    }
+    .player-box.active { border-color: #f59e0b; background: #fffbeb; }
+    .player-box.winner { border-color: #16a34a; background: #dcfce7; }
+    .stone-icon {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .stone-icon.black { background: radial-gradient(circle at 35% 35%, #475569, #0f172a); border: 1px solid #020617; }
+    .stone-icon.white { background: radial-gradient(circle at 35% 35%, #ffffff, #cbd5e1); border: 1.5px solid #1d4ed8; }
+    .player-name {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12px;
+    }
+    .vs-label { font-size: 11px; font-weight: 700; color: var(--muted); }
+
+    /* 5x5 Board (compact 225x225 so history list fits right below without overflow) */
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 8px 7px;
+    }
+    .board-frame {
+      position: relative;
+      width: 243px;
+      height: 243px;
+      padding: 18px 0 0 18px;
+      user-select: none;
+    }
+    .axis-x {
+      position: absolute;
+      top: 0;
+      left: 18px;
+      width: 225px;
+      height: 18px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .axis-y {
+      position: absolute;
+      top: 18px;
+      left: 0;
+      width: 18px;
+      height: 225px;
+      display: grid;
+      grid-template-rows: repeat(5, 1fr);
+      align-items: center;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .board-grid {
+      position: relative;
+      width: 225px;
+      height: 225px;
+      background: var(--board-bg);
+      border: 2px solid #475569;
+      border-radius: 6px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      overflow: hidden;
+    }
+    .cell { border: 1px solid #cbd5e1; position: relative; transition: background-color 0.2s ease; }
+    .cell.last-from { background: rgba(254, 243, 199, 0.85); }
+    .cell.last-to { background: rgba(253, 230, 138, 0.9); }
+    .cell.win-cell { background: rgba(134, 239, 172, 0.85); }
+
+    .board-overlay, .pieces-layer {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      width: 225px;
+      height: 225px;
+      pointer-events: none;
+    }
+    .piece {
+      position: absolute;
+      width: 33px;
+      height: 33px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), top 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .piece.black { background: radial-gradient(circle at 32% 30%, #475569, #0f172a 70%); border: 2px solid #020617; color: #e2e8f0; }
+    .piece.white { background: radial-gradient(circle at 32% 30%, #ffffff, #dbeafe 85%); border: 2.5px solid #1d4ed8; color: #1e3a8a; }
+    .piece.pop { animation: popIn 0.2s ease-out; }
+    @keyframes popIn {
+      0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.4; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+
+    /* Replay bar */
+    .replay-bar {
+      width: 100%;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .replay-bar input[type="range"] { flex: 1; min-width: 0; accent-color: var(--primary); }
+    .replay-ply { min-width: 44px; text-align: right; font-weight: 700; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+    /* History list below board */
+    .history-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 110px;
+      padding: 7px 8px;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      gap: 6px;
+    }
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #f8fafc;
+      padding: 3px;
+    }
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 11px;
+      border-bottom: 1px solid #eef2f7;
+    }
+    .history-item:hover { background: #e2e8f0; }
+    .history-item.active { background: #dbeafe; font-weight: 700; }
+    .history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .history-meta { color: var(--muted); white-space: nowrap; font-size: 10px; }
+
+    /* Right column tabs */
+    .right-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .rtab-btn {
+      height: 32px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 12px;
+      background: #e2e8f0;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+    }
+    .rtab-btn.active {
+      background: #1e293b;
+      border-color: #1e293b;
+      color: #ffffff;
+    }
+    .tab-panel {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+    }
+    .tab-panel.active { display: flex; }
+
+    /* Form rows */
+    .players-select-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: stretch;
+      margin-bottom: 6px;
+    }
+    .players-select-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .players-select-rows .row { margin-bottom: 0; }
+    .btn-reload-span {
+      height: auto;
+      min-width: 58px;
+      padding: 0 8px;
+      flex-direction: column;
+      line-height: 1.25;
+      font-size: 11px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+      min-width: 0;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .row label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+      min-width: 56px;
+    }
+    .cond-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      flex-wrap: wrap;
+    }
+    select, input[type="text"] {
+      height: 30px;
+      padding: 0 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      min-width: 0;
+    }
+    select { flex: 1; min-width: 0; }
+    input.num-box { width: 48px; text-align: center; flex: 0 0 auto; height: 26px; }
+
+    /* Buttons (common-app-spec compliant) */
+    button {
+      height: 30px;
+      min-width: 38px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    button:hover:not(:disabled) { background: #f1f5f9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.success { background: var(--success); border-color: var(--success); color: #fff; }
+    button.danger { background: #fff; border-color: #fca5a5; color: var(--danger); }
+    button.danger:hover:not(:disabled) { background: #fef2f2; }
+    .btn-row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+    .btn-row-split {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .btn-group { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-icon { min-width: 38px; padding: 0 6px; }
+    .btn-xs { height: 24px; min-width: 38px; padding: 0 8px; font-size: 11px; }
+
+    /* Long-press indicator above button */
+    .hold-wrap { position: relative; display: inline-flex; }
+    .hold-tip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      right: 0;
+      background: #0f172a;
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      white-space: nowrap;
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      z-index: 20;
+    }
+    .hold-tip.show { display: flex; }
+    .hold-bar-bg { width: 110px; height: 5px; background: #334155; border-radius: 3px; overflow: hidden; }
+    .hold-bar-fill { height: 100%; width: 0%; background: #f87171; }
+
+    .series-banner {
+      display: none;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+      font-size: 11px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .series-banner.show { display: flex; }
+
+    /* Match Log & Participants Table */
+    .log-card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .log-hint { font-size: 10px; color: #64748b; margin-bottom: 4px; }
+    .log-list {
+      flex: 1;
+      overflow-y: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #f8fafc;
+      font-size: 11px;
+    }
+    .log-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 11px;
+    }
+    .log-table th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #e2e8f0;
+      color: #334155;
+      font-weight: 700;
+      font-size: 10px;
+      padding: 4px 4px;
+      text-align: left;
+      border-bottom: 1px solid #cbd5e1;
+      white-space: nowrap;
+    }
+    .log-table td {
+      padding: 3px 4px;
+      border-bottom: 1px solid #eef2f7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .log-table tr.log-item { cursor: pointer; }
+    .log-table tr.log-item:hover { background: #e2e8f0; }
+    .log-table tr.log-item.active { background: #dbeafe; font-weight: 700; }
+    .log-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .part-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .part-table th, .part-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+    .part-table th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+
+    /* Status & Footer */
+    .status-bar {
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: #e2e8f0;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 26px;
+    }
+    .status-bar.show { display: flex; }
+    .status-bar.ok { background: #dcfce7; color: #166534; }
+    .status-bar.err { background: #fee2e2; color: #991b1b; }
+
+    .footer {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+    }
+    .footer-close { width: 100%; height: 36px; font-size: 13px; background: #334155; border-color: #334155; color: #fff; }
+    .footer-close:hover:not(:disabled) { background: #1e293b; }
+    .part-action-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #334155;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .part-action-row:last-child { margin-bottom: 0; }
+    .history-note { font-size: 10px; color: #64748b; margin-bottom: 4px; }
+
+    /* Guide Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 540px;
+      max-width: 94vw;
+      max-height: 86vh;
+      background: #fff;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .guide-body { flex: 1; overflow-y: auto; font-size: 12px; line-height: 1.6; padding: 2px; }
+    .guide-item { padding-left: 1.2em; text-indent: -1.2em; margin-bottom: 8px; }
+    .guide-diagram {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px;
+      background: #f1f5f9;
+      border-radius: 8px;
+      margin: 6px 0 10px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .diagram-step { background: #fff; border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-left">
+      <h1>形四 AI 対局場</h1>
+      <span id="matchBadge" class="badge">待機中</span>
+      <span id="matchIdLabel" style="font-size:11px;color:var(--muted);"></span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button id="btnGuide" type="button" onclick="openGuideModal()">説明書</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- 左列：盤面・リプレイ・対局履歴 -->
+    <div class="col">
+      <div class="card players-bar">
+        <div id="blackBox" class="player-box">
+          <span class="stone-icon black"></span>
+          <span id="blackNameLabel" class="player-name">先攻 (黒)</span>
+        </div>
+        <span class="vs-label">VS</span>
+        <div id="whiteBox" class="player-box">
+          <span class="stone-icon white"></span>
+          <span id="whiteNameLabel" class="player-name">後攻 (白)</span>
+        </div>
+      </div>
+
+      <div class="card board-wrap">
+        <div class="board-frame">
+          <div class="axis-x"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+          <div class="axis-y"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+          <div id="boardGrid" class="board-grid"></div>
+          <svg id="boardOverlay" class="board-overlay" viewBox="0 0 225 225"></svg>
+          <div id="piecesLayer" class="pieces-layer"></div>
+        </div>
+
+        <div class="replay-bar">
+          <button type="button" class="btn-icon" onclick="jumpReplay(0)" title="初期盤面">|&lt;</button>
+          <button type="button" class="btn-icon" onclick="stepReplay(-1)" title="1手戻る">&lt;</button>
+          <input id="replaySlider" type="range" min="0" max="0" value="0" oninput="onReplaySlider(this.value)" />
+          <button type="button" class="btn-icon" onclick="stepReplay(1)" title="1手進む">&gt;</button>
+          <button type="button" class="btn-icon" onclick="jumpReplay(9999)" title="最新">&gt;|</button>
+          <span id="replayPlyLabel" class="replay-ply">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card history-card">
+        <div class="section-head" style="margin-bottom:2px;">
+          <span>対局履歴（クリックで対局再生）</span>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button id="btnCopyKjf" type="button" class="btn-xs" disabled onclick="copyKjf()" title="表示中の対局の棋譜データ(KJF)をコピー">棋譜コピー</button>
+            <button id="btnBackLive" type="button" class="btn-xs" style="display:none;" onclick="returnToLiveMatch()">現在に戻る</button>
+          </div>
+        </div>
+        <div class="history-note">過去対局をこの画面上で1手ずつ再生できます。</div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </div>
+
+    <!-- 右列：タブ切替（対局・着手ログ ／ 参加者一覧・登録） -->
+    <div class="col">
+      <div class="right-tabs">
+        <button id="rtabMatch" type="button" class="rtab-btn active" onclick="switchRightTab('match')">対局・ログ</button>
+        <button id="rtabPart" type="button" class="rtab-btn" onclick="switchRightTab('participants')">参加者一覧・登録 (<span id="partCountTab">0</span>)</button>
+      </div>
+
+      <!-- タブ1：対局コントロール＆対局ログ -->
+      <div id="panelMatch" class="tab-panel active">
+        <div class="card">
+          <div class="players-select-grid">
+            <div class="players-select-rows">
+              <div class="row">
+                <label for="selBlack">先攻 (黒)</label>
+                <select id="selBlack"></select>
+              </div>
+              <div class="row">
+                <label for="selWhite">後攻 (白)</label>
+                <select id="selWhite"></select>
+              </div>
+            </div>
+            <button id="btnRefresh" type="button" class="btn-reload-span" onclick="loadArenaState()" title="最新の参加者・盤面状態を再読込">再読込</button>
+          </div>
+          <div class="row">
+            <label for="selMode">ルール</label>
+            <select id="selMode" onchange="onModeChange()">
+              <option value="standard">通常形四（公式順位対象）</option>
+              <option value="initial_position">準形四（同配置・先後入替2局／参考）</option>
+            </select>
+            <label for="inpNumGames" style="min-width:42px;">対局数</label>
+            <input id="inpNumGames" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="1" title="2局以上で先後交互入替の連続対局" />
+            <span style="font-size:11px;color:var(--muted);">局</span>
+          </div>
+
+          <!-- 対局条件を独立した1行で明確に表示 -->
+          <div class="cond-row">
+            <span>対局条件：持ち時間</span>
+            <input id="inpSec" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="10" />
+            <span>秒まで ／ 最大</span>
+            <input id="inpMaxPly" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="200" />
+            <span>手まで</span>
+          </div>
+
+          <div class="btn-row-split">
+            <div class="btn-group">
+              <button id="btnAutoToggle" type="button" onclick="toggleAutoPlay()">再開</button>
+              <button id="btnStepOnce" type="button" onclick="onClickStepOnce()">1手進行</button>
+            </div>
+            <div class="btn-group">
+              <div class="hold-wrap">
+                <div id="holdTip" class="hold-tip">
+                  <span id="holdText">1秒長押しで中止</span>
+                  <div class="hold-bar-bg"><div id="holdBar" class="hold-bar-fill"></div></div>
+                </div>
+                <button id="btnInterrupt" type="button" class="danger">中止</button>
+              </div>
+              <button id="btnStart" type="button" class="primary" onclick="startNewMatch(false)">対局開始</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="seriesBanner" class="series-banner">
+          <span id="seriesBannerText"></span>
+          <span id="seriesBannerSub" style="font-weight:600;opacity:0.85;"></span>
+        </div>
+
+        <div class="card log-card">
+          <div class="section-head" style="margin-bottom:2px;">
+            <span>対局ログ（行クリックでその局面を表示）</span>
+            <span id="phaseInfo">-</span>
+          </div>
+          <div class="log-hint">見方：先読み＝何手先まで読んだか ／ 評価＝盤面の有利度（＋有利・－不利） ／ 検討数＝調べた盤面数</div>
+          <div id="logList" class="log-list">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th style="width:26px;">手</th>
+                  <th style="width:32px;">番</th>
+                  <th style="width:48px;">指し手</th>
+                  <th style="width:46px;text-align:right;">時間</th>
+                  <th style="width:40px;text-align:right;">先読み</th>
+                  <th style="width:58px;text-align:right;">評価</th>
+                  <th style="width:48px;text-align:right;">検討数</th>
+                  <th>備考</th>
+                </tr>
+              </thead>
+              <tbody id="logTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- タブ2：参加者一覧・登録 -->
+      <div id="panelParticipants" class="tab-panel">
+        <div class="card">
+          <div class="row" style="margin-bottom:4px;">
+            <label for="inpUrl" style="min-width:62px;">AI接続URL</label>
+            <input id="inpUrl" type="text" style="flex:1;" placeholder="https://script.google.com/macros/s/.../exec" />
+            <button id="btnRegUrl" type="button" class="primary" onclick="registerUrl()">登録</button>
+          </div>
+          <div style="font-size:10px;color:var(--muted);">
+            ※外部のWeb AIを参加させるために登録します。
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="part-action-row">
+            <button id="btnPingAll" type="button" onclick="refreshAllParticipants()">接続確認</button>
+            <span>：参加者全員の接続状態を確認します。</span>
+          </div>
+          <div class="part-action-row">
+            <span>各</span>
+            <input id="inpLeagueGames" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="1" />
+            <span>局の</span>
+            <button id="btnLeague" type="button" class="success" onclick="startRoundRobinLeague()">総当たり戦</button>
+            <span>：参加者全員で総当たりで戦います。</span>
+          </div>
+        </div>
+
+        <div class="card log-card">
+          <div class="section-head">
+            <span>参加者一覧</span>
+            <span id="partSummaryText" style="font-weight:600;">0件</span>
+          </div>
+          <div style="flex:1;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;">
+            <table class="part-table">
+              <thead>
+                <tr>
+                  <th>AI名</th>
+                  <th>方式</th>
+                  <th>接続状態</th>
+                  <th>応答ms</th>
+                </tr>
+              </thead>
+              <tbody id="participantsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusBar" class="status-bar">
+    <span id="statusText"></span>
+    <span id="statusSub" style="font-size:11px;opacity:0.85;"></span>
+  </div>
+
+  <div class="footer">
+    <button type="button" class="footer-close" onclick="closeDialog()">閉じる</button>
+  </div>
+
+  <!-- 説明書モーダル -->
+  <div id="guideModal" class="modal-backdrop" onclick="if(event.target===this)closeGuideModal()">
+    <div class="modal-box">
+      <div style="font-size:15px;font-weight:700;">形四 AI 対局場 説明書</div>
+      <div class="tabs">
+        <button type="button" class="tab-btn active" onclick="showGuideTab(0, this)">1. 対局の進め方</button>
+        <button type="button" class="tab-btn" onclick="showGuideTab(1, this)">2. ルールとログ</button>
+        <button type="button" class="tab-btn" onclick="showGuideTab(2, this)">3. 参加登録</button>
+      </div>
+      <div id="guideBody" class="guide-body"></div>
+      <button type="button" style="width:100%;height:38px;" onclick="closeGuideModal()">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    var arenaData = { participants: [], match: null, history: [] };
+    var viewingHistory = null; // 過去対局を閲覧中のスナップショット
+    var activeHistoryRow = null;
+    var autoPlaying = false;
+    var stepInFlight = false;
+    var autoTimer = null;
+    var replayIndex = 0;
+    var followLatest = true;
+    var STEP_INTERVAL_MS = 350;
+
+    function attachAutoClearNumeric(el) {
+      var saved = el.value;
+      el.addEventListener('focus', function () {
+        saved = el.value;
+        el.value = '';
+      });
+      el.addEventListener('blur', function () {
+        var clean = el.value.replace(/[^0-9]/g, '');
+        el.value = clean.length > 0 ? clean : saved;
+      });
+    }
+
+    function attachLongPress(btn, durationMs, onTrigger) {
+      var tip = document.getElementById('holdTip');
+      var bar = document.getElementById('holdBar');
+      var txt = document.getElementById('holdText');
+      var timer = null;
+      var startAt = 0;
+
+      function cancel() {
+        if (timer) { cancelAnimationFrame(timer); timer = null; }
+        tip.classList.remove('show');
+        bar.style.width = '0%';
+      }
+      function tick() {
+        var elapsed = Date.now() - startAt;
+        bar.style.width = Math.min(100, (elapsed / durationMs) * 100) + '%';
+        txt.textContent = '長押し中... 残り ' + Math.max(0, (durationMs - elapsed) / 1000).toFixed(1) + '秒';
+        if (elapsed >= durationMs) { cancel(); onTrigger(); return; }
+        timer = requestAnimationFrame(tick);
+      }
+      function start(e) {
+        if (btn.disabled) return;
+        e.preventDefault();
+        startAt = Date.now();
+        tip.classList.add('show');
+        timer = requestAnimationFrame(tick);
+      }
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('mouseup', cancel);
+      btn.addEventListener('mouseleave', cancel);
+      btn.addEventListener('touchend', cancel);
+      btn.addEventListener('touchcancel', cancel);
+    }
+
+    function switchRightTab(tab) {
+      var isMatch = tab === 'match';
+      document.getElementById('rtabMatch').classList.toggle('active', isMatch);
+      document.getElementById('rtabPart').classList.toggle('active', !isMatch);
+      document.getElementById('panelMatch').classList.toggle('active', isMatch);
+      document.getElementById('panelParticipants').classList.toggle('active', !isMatch);
+    }
+
+    function onModeChange() {
+      var mode = document.getElementById('selMode').value;
+      var inp = document.getElementById('inpNumGames');
+      if (mode === 'initial_position') {
+        var cur = parseInt(inp.value, 10) || 1;
+        if (cur < 2) inp.value = '2';
+      }
+    }
+
+    function initBoardGrid() {
+      var grid = document.getElementById('boardGrid');
+      grid.innerHTML = '';
+      for (var r = 0; r < 5; r++) {
+        for (var c = 0; c < 5; c++) {
+          var div = document.createElement('div');
+          div.className = 'cell';
+          div.id = 'cell-' + r + '-' + c;
+          grid.appendChild(div);
+        }
+      }
+    }
+
+    function setStatus(text, kind, sub) {
+      var bar = document.getElementById('statusBar');
+      if (!text) {
+        bar.className = 'status-bar';
+        document.getElementById('statusText').textContent = '';
+        document.getElementById('statusSub').textContent = '';
+        return;
+      }
+      bar.className = 'status-bar show' + (kind ? ' ' + kind : '');
+      document.getElementById('statusText').textContent = text;
+      document.getElementById('statusSub').textContent = sub || '';
+    }
+
+    function toKjf(coord) { return String(coord[1] + 1) + String(coord[0] + 1); }
+    function fromKjf(str) { return [parseInt(str.charAt(1), 10) - 1, parseInt(str.charAt(0), 10) - 1]; }
+
+    function activeDisplayMatch() {
+      return viewingHistory || arenaData.match;
+    }
+
+    function reconstructAtPly(match, k) {
+      var pieces = { black: [], white: [] };
+      if (!match || !match.hasMatch) return { pieces: pieces, lastMove: null, winSq: null };
+
+      var history = match.moveHistory || [];
+      if (match.mode === 'initial_position' && match.kjfInitial && match.kjfInitial.board) {
+        pieces.black = match.kjfInitial.board.B.map(fromKjf);
+        pieces.white = match.kjfInitial.board.W.map(fromKjf);
+      }
+
+      var limit = Math.min(k, history.length);
+      var lastMove = null;
+      for (var i = 0; i < limit; i++) {
+        var m = history[i];
+        if (m.type === 'place') {
+          pieces[m.color].push([m.to[0], m.to[1]]);
+        } else if (m.type === 'move') {
+          if (typeof m.pieceIndex === 'number' && pieces[m.color][m.pieceIndex]) {
+            pieces[m.color][m.pieceIndex] = [m.to[0], m.to[1]];
+          } else {
+            for (var p = 0; p < pieces[m.color].length; p++) {
+              if (pieces[m.color][p][0] === m.from[0] && pieces[m.color][p][1] === m.from[1]) {
+                pieces[m.color][p] = [m.to[0], m.to[1]];
+                break;
+              }
+            }
+          }
+        }
+        lastMove = m;
+      }
+
+      var winSq = limit === history.length ? match.winningSquare : null;
+      return { pieces: pieces, lastMove: lastMove, winSq: winSq };
+    }
+
+    function renderBoardAt(k) {
+      var match = activeDisplayMatch();
+      var snap = reconstructAtPly(match, k);
+      var last = snap.lastMove;
+      var winSq = snap.winSq;
+
+      for (var r = 0; r < 5; r++) {
+        for (var c = 0; c < 5; c++) {
+          document.getElementById('cell-' + r + '-' + c).className = 'cell';
+        }
+      }
+      if (last && last.from) {
+        var cf = document.getElementById('cell-' + last.from[0] + '-' + last.from[1]);
+        if (cf) cf.classList.add('last-from');
+      }
+      if (last && last.to) {
+        var ct = document.getElementById('cell-' + last.to[0] + '-' + last.to[1]);
+        if (ct) ct.classList.add('last-to');
+      }
+      if (winSq && winSq.vertices) {
+        winSq.vertices.forEach(function (v) {
+          var cw = document.getElementById('cell-' + v[0] + '-' + v[1]);
+          if (cw) cw.classList.add('win-cell');
+        });
+      }
+
+      var cellPx = 45;
+      var half = 22.5;
+      var layer = document.getElementById('piecesLayer');
+      var activeIds = {};
+      ['black', 'white'].forEach(function (color) {
+        var arr = snap.pieces[color];
+        for (var i = 0; i < arr.length; i++) {
+          var id = 'piece-' + color + '-' + i;
+          activeIds[id] = true;
+          var el = document.getElementById(id);
+          if (!el) {
+            el = document.createElement('div');
+            el.id = id;
+            el.className = 'piece ' + color + ' pop';
+            el.textContent = String(i + 1);
+            layer.appendChild(el);
+          }
+          el.style.left = (arr[i][1] * cellPx + half) + 'px';
+          el.style.top = (arr[i][0] * cellPx + half) + 'px';
+        }
+      });
+      Array.prototype.slice.call(layer.children).forEach(function (child) {
+        if (!activeIds[child.id]) layer.removeChild(child);
+      });
+
+      var svg = document.getElementById('boardOverlay');
+      var svgHtml =
+        '<defs><marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+        '<path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker></defs>';
+
+      if (last && last.type === 'move' && last.from && last.to) {
+        svgHtml +=
+          '<line x1="' + (last.from[1] * cellPx + half) + '" y1="' + (last.from[0] * cellPx + half) +
+          '" x2="' + (last.to[1] * cellPx + half) + '" y2="' + (last.to[0] * cellPx + half) +
+          '" stroke="#d97706" stroke-width="3" stroke-linecap="round" marker-end="url(#arr)" opacity="0.85"/>';
+      }
+
+      if (winSq && winSq.vertices && winSq.vertices.length === 4) {
+        var pts = winSq.vertices.map(function (v) {
+          return (v[1] * cellPx + half) + ',' + (v[0] * cellPx + half);
+        }).join(' ');
+        svgHtml += '<polygon points="' + pts + '" fill="rgba(22,163,74,0.16)" stroke="#16a34a" stroke-width="4" stroke-linejoin="round"/>';
+      }
+      svg.innerHTML = svgHtml;
+
+      var total = match && match.hasMatch ? (match.moveHistory || []).length : 0;
+      document.getElementById('replaySlider').max = total;
+      document.getElementById('replaySlider').value = k;
+      document.getElementById('replayPlyLabel').textContent = k + ' / ' + total;
+
+      document.querySelectorAll('.log-item').forEach(function (it) {
+        it.classList.toggle('active', Number(it.dataset.ply) === k);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function parseLogMetrics(comment) {
+      var text = String(comment || '').trim();
+      if (!text) return { depth: '-', evalNum: '-', nodes: '-', note: '' };
+
+      var depth = '-';
+      var evalNum = '-';
+      var nodes = '-';
+      var note = '';
+
+      var mDepth = text.match(/(?:先読み|深さ)\s*(\d+)\s*手?/);
+      if (mDepth) depth = mDepth[1] + '手';
+
+      var mNodesJp = text.match(/([\d.]+万|\d+)\s*局面/);
+      var mNodesEn = text.match(/\((\d+)\s*nodes\)/i);
+      if (mNodesJp) {
+        nodes = mNodesJp[1];
+      } else if (mNodesEn) {
+        var nVal = parseInt(mNodesEn[1], 10);
+        nodes = nVal >= 10000 ? (Math.round(nVal / 1000) / 10) + '万' : nVal.toLocaleString();
+      }
+
+      var mEvalMate = text.match(/(必勝|必敗)\s*\(([+\-]?\d+)\)/);
+      var mEvalScore = text.match(/評価\s*([+\-]?\d+)/);
+      if (mEvalMate) {
+        var mSc = parseInt(mEvalMate[2], 10);
+        evalNum = (mSc > 0 ? '+' : '') + mSc;
+        note = mEvalMate[1];
+      } else if (mEvalScore) {
+        var sc = parseInt(mEvalScore[1], 10);
+        evalNum = (sc > 0 ? '+' : '') + sc;
+        if (sc >= 90000) note = '必勝';
+        else if (sc <= -90000) note = '必敗';
+      } else if (depth === '-' && nodes === '-') {
+        if (text === '人間操作' || text === '人間') note = '人間';
+        else if (text.indexOf('ランダム') >= 0) note = 'ランダム';
+        else note = text;
+      }
+
+      return { depth: depth, evalNum: evalNum, nodes: nodes, note: note };
+    }
+
+    function renderParticipantsTable() {
+      var list = arenaData.participants || [];
+      document.getElementById('partCountTab').textContent = list.length;
+      document.getElementById('partSummaryText').textContent = list.length + '件';
+      var tbody = document.getElementById('participantsTbody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:12px;">登録済みの参加AIがありません</td></tr>';
+        return;
+      }
+      var html = '';
+      list.forEach(function (p) {
+        var kind = p.connectionType === 'ANDROID_PULL' ? 'Android' : 'Web URL';
+        html +=
+          '<tr>' +
+          '<td style="font-weight:700;">' + escapeHtml(p.name) + '</td>' +
+          '<td>' + kind + '</td>' +
+          '<td>' + escapeHtml(p.status) + '</td>' +
+          '<td>' + (p.avgResponseMs ? p.avgResponseMs + 'ms' : '-') + '</td>' +
+          '</tr>';
+      });
+      tbody.innerHTML = html;
+    }
+
+    function renderHistoryList() {
+      var list = arenaData.history || [];
+      var box = document.getElementById('historyList');
+      document.getElementById('btnBackLive').style.display = viewingHistory ? 'inline-flex' : 'none';
+      if (list.length === 0) {
+        box.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:11px;">まだ対局履歴がありません</div>';
+        return;
+      }
+      var html = '';
+      list.forEach(function (h) {
+        var modeTag = h.mode === 'initial_position' ? '準' : '通';
+        var isSel = activeHistoryRow === h.rowIndex;
+        html +=
+          '<div class="history-item' + (isSel ? ' active' : '') + '" onclick="openHistoryMatch(' + h.rowIndex + ')">' +
+          '<span class="history-title">[' + modeTag + '] ' + escapeHtml(h.blackName) + ' vs ' + escapeHtml(h.whiteName) + '</span>' +
+          '<span class="history-meta">' + escapeHtml(h.winnerText.replace(/^(黒|白):\s*/, '$1勝 ')) + ' (' + h.ply + '手)</span>' +
+          '</div>';
+      });
+      box.innerHTML = html;
+    }
+
+    function hasMoreAutoSteps(match) {
+      if (!match || !match.hasMatch || match.isHistoryReplay) return false;
+      if (match.status === 'playing') return true;
+      if (match.seriesContinuePending) return true;
+      if (match.tournament && match.tournament.status === 'running') return true;
+      return false;
+    }
+
+    function renderUI() {
+      renderParticipantsTable();
+      renderHistoryList();
+
+      var m = activeDisplayMatch();
+      var liveM = arenaData.match;
+      var badge = document.getElementById('matchBadge');
+      var idLabel = document.getElementById('matchIdLabel');
+      var blackBox = document.getElementById('blackBox');
+      var whiteBox = document.getElementById('whiteBox');
+      var seriesBanner = document.getElementById('seriesBanner');
+
+      blackBox.className = 'player-box';
+      whiteBox.className = 'player-box';
+
+      if (!m || !m.hasMatch) {
+        badge.className = 'badge';
+        badge.textContent = '待機中';
+        idLabel.textContent = '';
+        seriesBanner.className = 'series-banner';
+        document.getElementById('blackNameLabel').textContent = '先攻 (黒)';
+        document.getElementById('whiteNameLabel').textContent = '後攻 (白)';
+        document.getElementById('phaseInfo').textContent = '-';
+        document.getElementById('logTbody').innerHTML = '<tr><td colspan="8" style="padding:10px;color:var(--muted);text-align:center;">対局を開始すると対局ログが表示されます。</td></tr>';
+        var hasPlayers = (arenaData.participants || []).length >= 1;
+        document.getElementById('btnCopyKjf').disabled = true;
+        document.getElementById('btnStepOnce').disabled = !hasPlayers || stepInFlight;
+        document.getElementById('btnAutoToggle').disabled = true;
+        document.getElementById('btnAutoToggle').textContent = '再開';
+        document.getElementById('btnInterrupt').disabled = true;
+        document.getElementById('btnStart').disabled = !hasPlayers || stepInFlight;
+        document.getElementById('btnLeague').disabled = (arenaData.participants || []).length < 2 || stepInFlight;
+        renderBoardAt(0);
+        return;
+      }
+
+      var typeTag = !m.isHistoryReplay && m.totalGames > 1 ? '・' + (m.gameNo || 1) + '/' + m.totalGames + '局' : '';
+      idLabel.textContent = '#' + m.matchId + ' (' + (m.mode === 'standard' ? '通常形四' : '準形四') + typeTag + ')';
+      document.getElementById('blackNameLabel').textContent = m.players.black.name;
+      document.getElementById('whiteNameLabel').textContent = m.players.white.name;
+
+      var tour = liveM && liveM.tournament;
+      if (!m.isHistoryReplay && (tour || (m.totalGames && m.totalGames > 1))) {
+        seriesBanner.className = 'series-banner show';
+        if (tour) {
+          var tState = tour.status === 'running' ? '進行中' : tour.status === 'completed' ? '完了' : '中止';
+          var sheetHint = tour.snapshotSheetName ? '（保存シート: ' + tour.snapshotSheetName + '）' : '';
+          document.getElementById('seriesBannerText').textContent =
+            '総当たりリーグ戦 (' + tState + ') ' + tour.completedFixtures + '/' + tour.totalFixtures + 'カード完了' + sheetHint;
+          document.getElementById('seriesBannerSub').textContent =
+            tour.status === 'running' ? (m.gameNo || 1) + '/' + (m.totalGames || 1) + '局' : '';
+        } else {
+          document.getElementById('seriesBannerText').textContent = m.seriesSummary || ('連続対局 ' + (m.gameNo || 1) + '/' + m.totalGames + '局');
+          document.getElementById('seriesBannerSub').textContent = '';
+        }
+      } else {
+        seriesBanner.className = 'series-banner';
+      }
+
+      if (m.isHistoryReplay) {
+        badge.className = 'badge history';
+        badge.textContent = '過去対局を再生中';
+        if (m.winner === 'black') blackBox.classList.add('winner');
+        else if (m.winner === 'white') whiteBox.classList.add('winner');
+      } else if (m.status === 'playing') {
+        badge.className = 'badge playing';
+        badge.textContent = autoPlaying ? '自動進行中' : '対局中';
+        if (m.turn === 'black') blackBox.classList.add('active');
+        else whiteBox.classList.add('active');
+      } else if (m.status === 'finished') {
+        badge.className = 'badge finished';
+        badge.textContent = '決着 (' + m.reason + ')';
+        if (m.winner === 'black') blackBox.classList.add('winner');
+        else if (m.winner === 'white') whiteBox.classList.add('winner');
+      } else {
+        badge.className = 'badge interrupted';
+        badge.textContent = '中止';
+      }
+
+      document.getElementById('phaseInfo').textContent =
+        m.ply + '/' + (m.maxPly || 200) + '手・' + (m.phase === 'place' ? '配置' : '移動');
+
+      var matchRunning = hasMoreAutoSteps(liveM);
+      var canContinue = !viewingHistory && matchRunning;
+      var hasPlayers = (arenaData.participants || []).length >= 1;
+      document.getElementById('btnCopyKjf').disabled = !(m.kjfJson || m.arenaRecordJson);
+      // 最初から［1手進行］で対局開始できるよう、未開始/終局後も有効にする
+      document.getElementById('btnStepOnce').disabled = viewingHistory || stepInFlight || (!matchRunning && !hasPlayers);
+      document.getElementById('btnAutoToggle').disabled = !canContinue;
+      document.getElementById('btnAutoToggle').textContent = autoPlaying ? '一時停止' : '再開';
+      document.getElementById('btnInterrupt').disabled = !canContinue;
+      // 対局中は勝負がつくか中止するまで［対局開始］［総当たり戦］を押せないようにする
+      document.getElementById('btnStart').disabled = matchRunning || stepInFlight || !hasPlayers;
+      document.getElementById('btnLeague').disabled = matchRunning || stepInFlight || (arenaData.participants || []).length < 2;
+
+      var logList = document.getElementById('logList');
+      var logTbody = document.getElementById('logTbody');
+      var hist = m.moveHistory || [];
+      if (hist.length === 0) {
+        logTbody.innerHTML = '<tr><td colspan="8" style="padding:10px;color:var(--muted);text-align:center;">第1手の着手を待っています...</td></tr>';
+      } else {
+        var html = '';
+        for (var i = 0; i < hist.length; i++) {
+          var mv = hist[i];
+          var mvStr = mv.type === 'place' ? '置 ' + toKjf(mv.to) : toKjf(mv.from) + '→' + toKjf(mv.to);
+          var parsed = parseLogMetrics(mv.comment);
+          var msStr = mv.thinkMs !== null && mv.thinkMs !== undefined ? mv.thinkMs + 'ms' : '-';
+          html +=
+            '<tr class="log-item" data-ply="' + (i + 1) + '" onclick="jumpReplay(' + (i + 1) + ')" title="' + escapeHtml(mv.comment || '') + '">' +
+            '<td>#' + mv.ply + '</td>' +
+            '<td>' + (mv.color === 'black' ? '●黒' : '○白') + '</td>' +
+            '<td>' + mvStr + '</td>' +
+            '<td class="log-num">' + msStr + '</td>' +
+            '<td class="log-num">' + escapeHtml(parsed.depth) + '</td>' +
+            '<td class="log-num">' + escapeHtml(parsed.evalNum) + '</td>' +
+            '<td class="log-num">' + escapeHtml(parsed.nodes) + '</td>' +
+            '<td>' + escapeHtml(parsed.note) + '</td>' +
+            '</tr>';
+        }
+        logTbody.innerHTML = html;
+        if (followLatest) logList.scrollTop = logList.scrollHeight;
+      }
+
+      if (followLatest) replayIndex = hist.length;
+      renderBoardAt(replayIndex);
+    }
+
+    function populateParticipants(list, sheetConfig) {
+      var selB = document.getElementById('selBlack');
+      var selW = document.getElementById('selWhite');
+      var prevB = selB.value;
+      var prevW = selW.value;
+      selB.innerHTML = '';
+      selW.innerHTML = '';
+
+      if (!list || list.length === 0) {
+        var opt = '<option value="">参加AI未登録</option>';
+        selB.innerHTML = opt;
+        selW.innerHTML = opt;
+        return;
+      }
+
+      list.forEach(function (p) {
+        var label = p.name + ' [' + (p.connectionType === 'ANDROID_PULL' ? 'Android' : 'Web') + ' ' + p.status + ']';
+        selB.add(new Option(label, p.id));
+        selW.add(new Option(label, p.id));
+      });
+
+      if (prevB && list.some(function (p) { return p.id === prevB; })) selB.value = prevB;
+      else if (sheetConfig && sheetConfig.blackName) {
+        var fb = list.find(function (p) { return p.name === sheetConfig.blackName; });
+        if (fb) selB.value = fb.id;
+      }
+      if (prevW && list.some(function (p) { return p.id === prevW; })) selW.value = prevW;
+      else if (sheetConfig && sheetConfig.whiteName) {
+        var fw = list.find(function (p) { return p.name === sheetConfig.whiteName; });
+        if (fw) selW.value = fw.id;
+      } else if (list.length >= 2) {
+        selW.value = list[1].id;
+      }
+
+      if (sheetConfig) {
+        document.getElementById('selMode').value = sheetConfig.mode || 'standard';
+        document.getElementById('inpSec').value = sheetConfig.timeLimitSec || 10;
+        document.getElementById('inpMaxPly').value = sheetConfig.maxPly || 200;
+      }
+    }
+
+    // =========================================================================
+    // GAS サーバー通信
+    // =========================================================================
+
+    function loadArenaState() {
+      setStatus('対局場の状態を読み込んでいます...', '');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          arenaData.participants = res.participants || [];
+          arenaData.match = res.match || null;
+          arenaData.history = res.history || [];
+          viewingHistory = null;
+          activeHistoryRow = null;
+          populateParticipants(arenaData.participants, res.sheetConfig);
+          followLatest = true;
+          renderUI();
+          if (arenaData.match && arenaData.match.hasMatch && hasMoreAutoSteps(arenaData.match) && !arenaData.match.paused) {
+            setStatus('進行中の対局を読み込みました。「再開」または「1手進行」で継続できます。', 'ok');
+          } else {
+            setStatus('');
+          }
+        })
+        .withFailureHandler(function (err) {
+          setStatus('読込エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiGetArenaState();
+    }
+
+    function refreshHistoryOnly() {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok) {
+            arenaData.history = res.history || [];
+            renderHistoryList();
+          }
+        })
+        .apiGetMatchHistory(40);
+    }
+
+    function openHistoryMatch(rowIndex) {
+      if (autoPlaying) {
+        setStatus('対局の自動進行中は過去対局へ切り替えられません（一時停止してから開いてください）。', 'err');
+        return;
+      }
+      setStatus('過去対局を読み込んでいます...', '');
+      google.script.run
+        .withSuccessHandler(function (snap) {
+          if (!snap || !snap.ok) {
+            setStatus('過去対局の読込失敗: ' + (snap && snap.error ? snap.error : '不明なエラー'), 'err');
+            return;
+          }
+          viewingHistory = snap;
+          activeHistoryRow = rowIndex;
+          followLatest = true;
+          renderUI();
+          setStatus('');
+        })
+        .withFailureHandler(function (err) {
+          setStatus('過去対局の読込エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiLoadHistoryMatch(rowIndex);
+    }
+
+    function returnToLiveMatch() {
+      viewingHistory = null;
+      activeHistoryRow = null;
+      followLatest = true;
+      renderUI();
+      setStatus('');
+    }
+
+    function onClickStepOnce() {
+      if (stepInFlight) return;
+      if (!arenaData.match || !hasMoreAutoSteps(arenaData.match)) {
+        // 最初から1手進行で対局開始
+        startNewMatch(true);
+      } else {
+        runSingleStep(false);
+      }
+    }
+
+    function startNewMatch(singleStepStart) {
+      if (hasMoreAutoSteps(arenaData.match)) {
+        setStatus('対局中は新しく開始できません。勝負がつくか「中止」後に開始してください。', 'err');
+        return;
+      }
+      stopAutoTimer();
+      viewingHistory = null;
+      activeHistoryRow = null;
+      var blackId = document.getElementById('selBlack').value;
+      var whiteId = document.getElementById('selWhite').value;
+      if (!blackId || !whiteId) {
+        setStatus('先攻・後攻の参加AIを登録・選択してください。', 'err');
+        return;
+      }
+      var sec = Math.max(1, parseInt(document.getElementById('inpSec').value, 10) || 10);
+      var maxPly = Math.max(1, parseInt(document.getElementById('inpMaxPly').value, 10) || 200);
+      var numGames = Math.max(1, Math.min(200, parseInt(document.getElementById('inpNumGames').value, 10) || 1));
+      var mode = document.getElementById('selMode').value;
+
+      setStatus(singleStepStart ? '1手進行で対局を開始しています...' : '対局を開始しています...', '');
+      document.getElementById('btnStart').disabled = true;
+      document.getElementById('btnStepOnce').disabled = true;
+
+      google.script.run
+        .withSuccessHandler(function (match) {
+          arenaData.match = match;
+          followLatest = true;
+          autoPlaying = !singleStepStart;
+          renderUI();
+          setStatus('');
+          if (singleStepStart) {
+            runSingleStep(false, 0);
+          } else {
+            scheduleNextStep(250);
+          }
+        })
+        .withFailureHandler(function (err) {
+          renderUI();
+          setStatus('開始エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiStartMatch({
+          blackId: blackId,
+          whiteId: whiteId,
+          mode: mode,
+          numGames: numGames,
+          timeLimitMs: sec * 1000,
+          maxPly: maxPly,
+          enableRepetitionDraw: true
+        });
+    }
+
+    function startRoundRobinLeague() {
+      if (hasMoreAutoSteps(arenaData.match)) {
+        setStatus('対局中は開始できません。終了または「中止」後に開始してください。', 'err');
+        return;
+      }
+      stopAutoTimer();
+      viewingHistory = null;
+      activeHistoryRow = null;
+      if (!arenaData.participants || arenaData.participants.length < 2) {
+        setStatus('総当たり戦には 2 体以上の参加AI登録が必要です。', 'err');
+        return;
+      }
+      var sec = Math.max(1, parseInt(document.getElementById('inpSec').value, 10) || 10);
+      var maxPly = Math.max(1, parseInt(document.getElementById('inpMaxPly').value, 10) || 200);
+      var leagueInp = document.getElementById('inpLeagueGames');
+      var numGames = Math.max(1, Math.min(20, parseInt(leagueInp ? leagueInp.value : '1', 10) || 1));
+      var mode = document.getElementById('selMode').value;
+
+      setStatus('総当たり戦を編成しています...', '');
+      document.getElementById('btnLeague').disabled = true;
+
+      google.script.run
+        .withSuccessHandler(function (match) {
+          arenaData.match = match;
+          followLatest = true;
+          autoPlaying = true;
+          switchRightTab('match');
+          renderUI();
+          setStatus('');
+          scheduleNextStep(300);
+        })
+        .withFailureHandler(function (err) {
+          renderUI();
+          setStatus('総当たり戦の開始エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiStartTournament({
+          mode: mode,
+          numGames: numGames,
+          timeLimitMs: sec * 1000,
+          maxPly: maxPly,
+          enableRepetitionDraw: true
+        });
+    }
+
+    function stopAutoTimer() {
+      if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    }
+
+    function scheduleNextStep(delayMs) {
+      stopAutoTimer();
+      if (!autoPlaying) return;
+      autoTimer = setTimeout(function () { runSingleStep(true); }, delayMs);
+    }
+
+    function runSingleStep(isAuto, manualStartPly) {
+      if (stepInFlight || !arenaData.match || !arenaData.match.hasMatch) return;
+      if (!hasMoreAutoSteps(arenaData.match)) {
+        autoPlaying = false;
+        renderUI();
+        return;
+      }
+      // 手動［1手進行］時は開始前の手数を記録し、Android待機中も「ちょうど1手進むまで」だけポーリング追従する
+      var isManualWait = !isAuto;
+      var basePly = typeof manualStartPly === 'number' ? manualStartPly : (arenaData.match.ply || 0);
+      if (isManualWait) {
+        stopAutoTimer();
+        autoPlaying = false;
+      }
+      stepInFlight = true;
+      renderUI();
+
+      google.script.run
+        .withSuccessHandler(function (match) {
+          stepInFlight = false;
+          arenaData.match = match;
+          followLatest = true;
+          var more = hasMoreAutoSteps(match);
+          if (match.status !== 'playing') {
+            refreshHistoryOnly();
+          }
+          if (!more) {
+            autoPlaying = false;
+            stopAutoTimer();
+            var doneMsg =
+              match.tournament && match.tournament.status === 'completed'
+                ? '総当たりリーグ戦 完了！専用シート「' + (match.tournament.snapshotSheetName || 'リーグ記録') + '」へ保存しました。'
+                : match.message || '対局が終了しました。';
+            setStatus(doneMsg, match.status === 'finished' ? 'ok' : 'err');
+          } else {
+            var transitionPause = match.status !== 'playing';
+            if (match.waiting) {
+              setStatus(match.message || 'Android応答待機中...', '', '応答待機中');
+            } else if (transitionPause) {
+              setStatus(match.message || '次の対局へ移行中...', 'ok');
+            } else {
+              setStatus('');
+            }
+            if (isAuto && autoPlaying) {
+              scheduleNextStep(transitionPause ? 900 : match.waiting ? 650 : STEP_INTERVAL_MS);
+            } else if (isManualWait && match.waiting && (match.ply || 0) <= basePly && match.status === 'playing') {
+              // 手動1手進行でAndroidの手番を発行した直後：その1手が届くまでだけ待機ポーリング
+              autoTimer = setTimeout(function () { runSingleStep(false, basePly); }, 650);
+            }
+          }
+          renderUI();
+        })
+        .withFailureHandler(function (err) {
+          stepInFlight = false;
+          autoPlaying = false;
+          stopAutoTimer();
+          setStatus('進行エラー: ' + (err && err.message ? err.message : err), 'err');
+          renderUI();
+        })
+        .apiStepMatch(arenaData.match.matchId, isManualWait ? basePly + 1 : null);
+    }
+
+    function syncInFlightAfterPause(basePly, triesLeft) {
+      if (autoPlaying || triesLeft <= 0) {
+        setStatus('');
+        return;
+      }
+      autoTimer = setTimeout(function () {
+        if (autoPlaying) return;
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (autoPlaying) return;
+            var m = res && res.match ? res.match : null;
+            if (m && m.hasMatch) {
+              arenaData.match = m;
+              followLatest = true;
+              if (m.status !== 'playing') refreshHistoryOnly();
+              renderUI();
+              if ((m.ply || 0) > basePly || m.status !== 'playing') {
+                setStatus('');
+                return;
+              }
+            }
+            syncInFlightAfterPause(basePly, triesLeft - 1);
+          })
+          .withFailureHandler(function () {
+            setStatus('');
+          })
+          .apiGetArenaState();
+      }, 650);
+    }
+
+    function toggleAutoPlay() {
+      if (!arenaData.match || !hasMoreAutoSteps(arenaData.match)) return;
+      var willResume = !autoPlaying;
+      autoPlaying = willResume;
+      stopAutoTimer();
+      renderUI();
+
+      // サーバー側の paused 状態を同期：一時停止時に進行中の1手（Web AI / Android）があれば
+      // その1手の反映完了まで見届けて盤面を完全一致させ、次の手番へは進まない
+      google.script.run
+        .withSuccessHandler(function (match) {
+          if (match && match.hasMatch) {
+            arenaData.match = match;
+            followLatest = true;
+          }
+          renderUI();
+          if (willResume && autoPlaying) {
+            setStatus('');
+            scheduleNextStep(150);
+          } else if (!willResume && match && match.waiting && match.status === 'playing') {
+            setStatus('進行中の1手をスプレッドシートへ反映中...', '', '一時停止待機');
+            syncInFlightAfterPause(match.ply || 0, 12);
+          } else {
+            setStatus('');
+          }
+        })
+        .withFailureHandler(function (err) {
+          setStatus('状態切替エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiTogglePause(!willResume);
+    }
+
+    function interruptMatch() {
+      stopAutoTimer();
+      autoPlaying = false;
+      var inTour = arenaData.match && arenaData.match.tournament && arenaData.match.tournament.status === 'running';
+      setStatus(inTour ? '総当たり戦を中止しています...' : '対局を中止しています...', '');
+      var runner = google.script.run
+        .withSuccessHandler(function (match) {
+          arenaData.match = match;
+          refreshHistoryOnly();
+          renderUI();
+          setStatus(inTour ? '総当たり戦を中止しました。' : '対局を中止しました。', 'err');
+        })
+        .withFailureHandler(function (err) {
+          setStatus('中止エラー: ' + (err && err.message ? err.message : err), 'err');
+        });
+      if (inTour) runner.apiStopTournament();
+      else runner.apiInterruptMatch();
+    }
+
+    function registerUrl() {
+      var inp = document.getElementById('inpUrl');
+      var url = inp.value.trim();
+      if (!url) {
+        setStatus('登録する AI 接続URL を入力してください。', 'err');
+        return;
+      }
+      document.getElementById('btnRegUrl').disabled = true;
+      setStatus('接続テストを実行中...', '');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          document.getElementById('btnRegUrl').disabled = false;
+          if (!res.ok) {
+            setStatus('登録失敗: ' + res.error, 'err');
+            return;
+          }
+          inp.value = '';
+          setStatus('登録完了: ' + res.participant.name + ' (' + res.elapsedMs + 'ms)', 'ok');
+          loadArenaState();
+        })
+        .withFailureHandler(function (err) {
+          document.getElementById('btnRegUrl').disabled = false;
+          setStatus('登録エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiRegisterUrl(url);
+    }
+
+    function refreshAllParticipants() {
+      document.getElementById('btnPingAll').disabled = true;
+      setStatus('全参加AIの接続状態を確認中...', '');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          document.getElementById('btnPingAll').disabled = false;
+          arenaData.participants = (res && res.participants) || [];
+          populateParticipants(arenaData.participants, null);
+          renderParticipantsTable();
+          setStatus('接続確認完了（' + arenaData.participants.length + '件）', 'ok');
+        })
+        .withFailureHandler(function (err) {
+          document.getElementById('btnPingAll').disabled = false;
+          setStatus('接続確認エラー: ' + (err && err.message ? err.message : err), 'err');
+        })
+        .apiRefreshParticipants();
+    }
+
+    function onReplaySlider(val) {
+      followLatest = false;
+      replayIndex = parseInt(val, 10) || 0;
+      renderBoardAt(replayIndex);
+    }
+
+    function jumpReplay(idx) {
+      var m = activeDisplayMatch();
+      var max = m && m.moveHistory ? m.moveHistory.length : 0;
+      replayIndex = Math.max(0, Math.min(max, idx));
+      followLatest = replayIndex === max;
+      renderBoardAt(replayIndex);
+    }
+
+    function stepReplay(delta) { jumpReplay(replayIndex + delta); }
+
+    function copyKjf() {
+      var m = activeDisplayMatch();
+      if (!m) return;
+      var text = m.kjfJson || m.arenaRecordJson;
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          setStatus('棋譜データ（JSON）をクリップボードにコピーしました。', 'ok');
+        });
+      } else {
+        setStatus('「3. 棋譜ログ (KJF)」シートのセルからコピーしてください。', 'err');
+      }
+    }
+
+    function closeDialog() {
+      stopAutoTimer();
+      autoPlaying = false;
+      if (typeof google !== 'undefined' && google.script && google.script.host) {
+        google.script.host.close();
+      }
+    }
+
+    var GUIDE_TABS = [
+      '<div class="guide-diagram"><div class="diagram-step">① 参加AI確認</div><span>→</span><div class="diagram-step">② 対局数設定</div><span>→</span><div class="diagram-step">③ 対局開始</div><span>→</span><div class="diagram-step">④ 履歴再生</div></div>' +
+      '<div class="guide-item">・対局開始／1手進行：「対局開始」は自動進行、「1手進行」は最初から1手ずつ進めることができます。対局中は終了または「中止」するまで次の対局は開始できません。</div>' +
+      '<div class="guide-item">・総当たり戦：「参加者一覧・登録」タブから全参加AIでの総当たり戦を開始でき、完了時に「2026_1」等の専用シートへ自動保存します。</div>' +
+      '<div class="guide-item">・対局履歴の再生：左下の「対局履歴」をクリックすると、いつでも盤面へ読み込んで全手を再生できます。</div>',
+      '<div class="guide-item">・通常形四：空の盤に4コマずつ配置後、周囲8方向へ1マス移動。公式順位と実力レート(Elo)に集計されます。</div>' +
+      '<div class="guide-item">・準形四：偏り・1〜2手必勝を除いた初期配置から移動を開始。公平のため同じ初期配置で先後入替2局を行い、参考レートで別集計します。</div>' +
+      '<div class="guide-item">・対局ログの見方：「先読み」＝何手先まで読んだか、「評価」＝盤面の有利度（＋有利・－不利）、「検討数」＝調べた盤面数、「備考」＝人間・必勝などの補足です。</div>',
+      '<div class="guide-item">・Android アプリ参加：タブレット側のアプリで「対局場 接続URL」を設定して「対局場へ参加」を押すと自動登録されます。</div>' +
+      '<div class="guide-item">・Web AI 参加：「参加者一覧・登録」タブに外部の「AI接続URL」を入力して「登録」を押します。</div>'
+    ];
+
+    function openGuideModal() {
+      document.getElementById('guideModal').classList.add('open');
+      showGuideTab(0, document.querySelectorAll('.tab-btn')[0]);
+    }
+    function closeGuideModal() { document.getElementById('guideModal').classList.remove('open'); }
+    function showGuideTab(idx, btn) {
+      document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+      if (btn) btn.classList.add('active');
+      document.getElementById('guideBody').innerHTML = GUIDE_TABS[idx] || '';
+    }
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('input, select, textarea, button')) {
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      }
+    });
+
+    initBoardGrid();
+    attachAutoClearNumeric(document.getElementById('inpNumGames'));
+    attachAutoClearNumeric(document.getElementById('inpLeagueGames'));
+    attachAutoClearNumeric(document.getElementById('inpSec'));
+    attachAutoClearNumeric(document.getElementById('inpMaxPly'));
+    attachLongPress(document.getElementById('btnInterrupt'), 1000, interruptMatch);
+    loadArenaState();
+  </script>
+</body>
+</html>
