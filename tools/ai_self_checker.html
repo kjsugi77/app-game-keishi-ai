@@ -173,14 +173,21 @@
 
       var latencies = [];
       var allPass = true;
+      var supportsStandard = true;
 
       // 1. ping
       try {
         var r1 = await postToAi(url, { protocol: 'keishi-ai-http', protocolVersion: '1.0', action: 'ping' });
         latencies.push(r1.ms);
         if (r1.json.ok === true && typeof r1.json.name === 'string' && r1.json.name.trim().length > 0) {
+          var modes = Array.isArray(r1.json.supportedModes) ? r1.json.supportedModes : ['standard', 'initial_position'];
+          supportsStandard = modes.indexOf('standard') >= 0;
           items[0].state = 'pass';
-          items[0].detail = 'AI名: ' + r1.json.name + ' / 作者: ' + (r1.json.author || '-') + ' (' + r1.ms + 'ms)';
+          items[0].detail =
+            'AI名: ' + r1.json.name +
+            ' / 作者: ' + (r1.json.author || '-') +
+            ' / 対応: ' + (supportsStandard ? '通常形四・準形四' : '準形四専用') +
+            ' (' + r1.ms + 'ms)';
         } else {
           throw new Error('ok:true または name が不足しています');
         }
@@ -191,39 +198,44 @@
       }
       renderItems(items);
 
-      // 2. 配置テスト
-      try {
-        var emptyBoard = Array.from({ length: 5 }, function () { return [null, null, null, null, null]; });
-        emptyBoard[2][2] = 'black';
-        emptyBoard[0][0] = 'white';
-        var r2 = await postToAi(url, {
-          protocol: 'keishi-ai-http',
-          protocolVersion: '1.0',
-          action: 'think',
-          matchId: 'self-check-place',
-          mode: 'standard',
-          ply: 3,
-          maxPly: 200,
-          turn: 'black',
-          phase: 'place',
-          timeLimitMs: 10000,
-          board: emptyBoard,
-          pieces: { black: [[2, 2]], white: [[0, 0]] },
-          lastMoveByPlayer: { black: null, white: null },
-          forbiddenReturn: null
-        });
-        latencies.push(r2.ms);
-        var mv2 = r2.json && r2.json.move;
-        if (r2.json.ok === true && mv2 && mv2.type === 'place' && isCoord(mv2.to) && emptyBoard[mv2.to[0]][mv2.to[1]] === null) {
-          items[1].state = 'pass';
-          items[1].detail = '配置先 [' + mv2.to.join(',') + '] 確認通過 (' + r2.ms + 'ms)';
-        } else {
-          throw new Error('不正な配置応答: ' + JSON.stringify(mv2));
+      // 2. 配置テスト（通常形四対応AIのみ）
+      if (!supportsStandard) {
+        items[1].state = 'pass';
+        items[1].detail = '対象外（準形四専用 AI のため配置フェーズはスキップ）';
+      } else {
+        try {
+          var emptyBoard = Array.from({ length: 5 }, function () { return [null, null, null, null, null]; });
+          emptyBoard[2][2] = 'black';
+          emptyBoard[0][0] = 'white';
+          var r2 = await postToAi(url, {
+            protocol: 'keishi-ai-http',
+            protocolVersion: '1.0',
+            action: 'think',
+            matchId: 'self-check-place',
+            mode: 'standard',
+            ply: 3,
+            maxPly: 200,
+            turn: 'black',
+            phase: 'place',
+            timeLimitMs: 10000,
+            board: emptyBoard,
+            pieces: { black: [[2, 2]], white: [[0, 0]] },
+            lastMoveByPlayer: { black: null, white: null },
+            forbiddenReturn: null
+          });
+          latencies.push(r2.ms);
+          var mv2 = r2.json && r2.json.move;
+          if (r2.json.ok === true && mv2 && mv2.type === 'place' && isCoord(mv2.to) && emptyBoard[mv2.to[0]][mv2.to[1]] === null) {
+            items[1].state = 'pass';
+            items[1].detail = '配置先 [' + mv2.to.join(',') + '] 確認通過 (' + r2.ms + 'ms)';
+          } else {
+            throw new Error('不正な配置応答: ' + JSON.stringify(mv2));
+          }
+        } catch (e) {
+          items[1].state = 'fail';
+          items[1].detail = e.message;
+          allPass = false;
         }
-      } catch (e) {
-        items[1].state = 'fail';
-        items[1].detail = e.message;
-        allPass = false;
       }
       renderItems(items);
 
@@ -300,12 +312,13 @@
 
       // 5. 応答速度
       var maxMs = latencies.length > 0 ? Math.max.apply(null, latencies) : 99999;
-      if (latencies.length >= 3 && maxMs <= 10000) {
+      var requiredCount = supportsStandard ? 3 : 2;
+      if (latencies.length >= requiredCount && maxMs <= 10000) {
         items[4].state = 'pass';
         items[4].detail = '最大応答 ' + maxMs + 'ms（基準 10,000ms 以内）';
       } else {
         items[4].state = 'fail';
-        items[4].detail = latencies.length < 3 ? '全テスト完了せず' : '応答超過 (' + maxMs + 'ms > 10,000ms)';
+        items[4].detail = latencies.length < requiredCount ? '全テスト完了せず' : '応答超過 (' + maxMs + 'ms > 10,000ms)';
         allPass = false;
       }
 

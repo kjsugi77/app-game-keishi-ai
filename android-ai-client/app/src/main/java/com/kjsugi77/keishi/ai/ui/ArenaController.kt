@@ -48,7 +48,7 @@ data class ArenaUiState(
     val arenaUrl: String = "",
     val aiName: String = "AndroidKeishiAI",
     val authorName: String = "Player",
-    val selectedProfile: AiProfile = AiProfile.ULTRA,
+    val selectedProfile: AiProfile = AiProfile.SUPER_ULTRA,
     val clientId: String = "",
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val statusMessage: String = "「設定」で接続先を確認し、「対局場へ参加」を押してください",
@@ -95,7 +95,7 @@ class ArenaController(context: Context) {
             arenaUrl = initialUrl,
             aiName = prefs.getString("ai_name", defaultName)?.takeIf { it.isNotBlank() } ?: defaultName,
             authorName = prefs.getString("author_name", "Player") ?: "Player",
-            selectedProfile = AiProfile.fromWire(prefs.getString("ai_profile", AiProfile.ULTRA.wireId)),
+            selectedProfile = AiProfile.fromWire(prefs.getString("ai_profile", AiProfile.SUPER_ULTRA.wireId)),
             clientId = savedClientId
         )
     }

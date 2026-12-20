@@ -38,13 +38,14 @@ enum class PieceColor(val wireValue: String, val labelJa: String) {
 }
 
 enum class AiProfile(val wireId: String, val labelJa: String, val shortLabel: String) {
+    SUPER_ULTRA("super_ultra", "超超むずAI", "超超むず"),
     ULTRA("ultra", "超むずAI", "超むず"),
     NORMAL("normal", "ふつうAI", "ふつう"),
     RANDOM("random", "ランダムAI", "ランダム"),
     HUMAN("human", "人間操作モード", "人間");
 
     companion object {
-        fun fromWire(id: String?): AiProfile = entries.firstOrNull { it.wireId == id } ?: ULTRA
+        fun fromWire(id: String?): AiProfile = entries.firstOrNull { it.wireId == id } ?: SUPER_ULTRA
     }
 }
 

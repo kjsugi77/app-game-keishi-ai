@@ -476,29 +476,37 @@ private fun SettingsDialog(
             }
 
             Text("AIモード", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                AiProfile.entries.forEach { profile ->
-                    val selected = ui.selectedProfile == profile
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (selected) Color(0xFF1D4ED8) else Color(0xFFF1F5F9))
-                            .border(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
-                            .clickable { onProfileSelect(profile) },
-                        contentAlignment = Alignment.Center
+            val profileRows = listOf(
+                listOf(AiProfile.SUPER_ULTRA, AiProfile.ULTRA, AiProfile.NORMAL),
+                listOf(AiProfile.RANDOM, AiProfile.HUMAN)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                profileRows.forEach { rowProfiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = profile.shortLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.White else Color(0xFF334155),
-                            maxLines = 1
-                        )
+                        rowProfiles.forEach { profile ->
+                            val selected = ui.selectedProfile == profile
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (selected) Color(0xFF1D4ED8) else Color(0xFFF1F5F9))
+                                    .border(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFCBD5E1), RoundedCornerShape(7.dp))
+                                    .clickable { onProfileSelect(profile) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = profile.shortLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else Color(0xFF334155),
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -794,6 +802,7 @@ private fun GuideDialog(onClose: () -> Unit) {
                         GuideBullet("・切断：", "参加を終了するときは「切断」を1秒長押しして確定します。")
                     }
                     1 -> {
+                        GuideBullet("・超超むずAI：", "次世代ビットボード探索＋脅威延長＋禁手読み＋SKR評価で Quadivex や WebKC へ挑む最強モードです。")
                         GuideBullet("・超むずAI：", "50正方形ビットボードと反復深化PVS探索で全力思考します。")
                         GuideBullet("・ふつうAI：", "適度な読みとバランスで自然な手を指します。")
                         GuideBullet("・ランダムAI：", "ルールに合う手からランダムに選択します（動作確認用）。")

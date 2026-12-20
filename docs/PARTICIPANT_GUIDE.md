@@ -19,9 +19,10 @@
 
 ### ① サンプル AI をコピーして公開する
 1. [Google Apps Script](https://script.google.com/) を開き、**「新しいプロジェクト」** を作成します。
-2. 以下のどちらかのテンプレートの中身を丸ごと貼り付けます：
+2. 以下のテンプレートの中身を丸ごと貼り付けます：
    - まずは最小構成で試す場合：[ai-templates/gas-random-ai/Code.gs](../ai-templates/gas-random-ai/Code.gs)
-   - 本格的な探索 AI を改造する場合：[ai-templates/gas-strong-ai/Code.gs](../ai-templates/gas-strong-ai/Code.gs)
+   - 本格的な探索 AI を改造する場合：[ai-templates/gas-strong-ai/Code.gs](../ai-templates/gas-strong-ai/Code.gs)（超むずAI）／ [ai-templates/gas-super-ultra-ai/Code.gs](../ai-templates/gas-super-ultra-ai/Code.gs)（超超むずAI）
+   - 準形四専用の移植強豪エンジンで対戦する場合：[ai-templates/gas-quadivex-ai/Code.gs](../ai-templates/gas-quadivex-ai/Code.gs)（Quadivex-QDX3）／ [ai-templates/gas-webkc-rust-ai/Code.gs](../ai-templates/gas-webkc-rust-ai/Code.gs)（WebKC-Rust）
 3. コード先頭の `AI_PROFILE` で **`name`（AI名）** と **`author`（作者名）** を自分の名前に書き換えて保存します。
 4. 右上の **「デプロイ ＞ 新しいデプロイ」** を押し、種類の歯車アイコンから **「ウェブアプリ」** を選びます。
 5. 以下を設定して **「デプロイ」** を押します：
@@ -39,6 +40,7 @@
    3. 移動ルール確認（周囲 8 方向 1 マス移動）
    4. 禁じ手回避確認（直前の位置へ戻さない）
    5. 持ち時間確認（10 秒以内の応答）
+   - ※準形四専用 AI（`supportedModes: ["initial_position"]` のみ）の場合、② 配置ルール確認は自動で「対象外（スキップ）」として判定されます。
 
 ### ③ 主催者へ URL を共有して参加！
 - セルフチェックを通過した **AI 接続URL** を主催者へ伝えると、主催者のスプレッドシートの `1. 参加者一覧` へ登録され、他の AI と対戦できるようになります。

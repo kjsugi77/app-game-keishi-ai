@@ -54,8 +54,12 @@ class KeishiAiEngine(private val random: Random = Random.Default) {
     private var nodes = 0
     private var deadlineMs = 0L
     private var aborted = false
+    private val superUltraEngine = SuperUltraKeishiEngine()
 
     fun chooseMove(task: ThinkTask, profile: AiProfile, overrideBudgetMs: Long? = null): MoveChoice {
+        if (profile == AiProfile.SUPER_ULTRA) {
+            return superUltraEngine.chooseMove(task, overrideBudgetMs)
+        }
         val startedNs = System.nanoTime()
 
         var blackBits = 0

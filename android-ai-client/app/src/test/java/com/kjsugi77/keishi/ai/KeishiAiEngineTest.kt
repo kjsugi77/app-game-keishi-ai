@@ -24,7 +24,7 @@ class KeishiAiEngineTest {
     @Test
     fun localSelfTestPassesForAllAiProfiles() {
         val engine = KeishiAiEngine(Random(42))
-        for (profile in listOf(AiProfile.ULTRA, AiProfile.NORMAL, AiProfile.RANDOM)) {
+        for (profile in listOf(AiProfile.SUPER_ULTRA, AiProfile.ULTRA, AiProfile.NORMAL, AiProfile.RANDOM)) {
             val report = engine.runLocalSelfTest(profile)
             assertTrue("Self-test failed for $profile: ${report.details}", report.passed)
         }
@@ -60,6 +60,10 @@ class KeishiAiEngineTest {
         val choice = engine.chooseMove(task, AiProfile.ULTRA, 200L)
         assertEquals(KeishiMove.Slide(Coord(3, 2), Coord(4, 2)), choice.move)
         assertTrue(KeishiAiEngine.isLegalMove(task, choice.move))
+
+        val superChoice = engine.chooseMove(task, AiProfile.SUPER_ULTRA, 200L)
+        assertEquals(KeishiMove.Slide(Coord(3, 2), Coord(4, 2)), superChoice.move)
+        assertTrue(KeishiAiEngine.isLegalMove(task, superChoice.move))
     }
 
     @Test
@@ -118,5 +122,32 @@ class KeishiAiEngineTest {
 
         assertNotNull("Expected game to finish with a square win", winner)
         assertEquals(PieceColor.BLACK, winner)
+    }
+
+    @Test
+    fun superUltraSupportsPlacementAndMovePhasesLegally() {
+        val engine = KeishiAiEngine(Random(2026))
+        val board = MutableList(5) { MutableList<PieceColor?>(5) { null } }
+        board[2][2] = PieceColor.BLACK
+        board[0][0] = PieceColor.WHITE
+        val placeTask = ThinkTask(
+            matchId = "test-place-su",
+            mode = "standard",
+            ply = 3,
+            maxPly = 200,
+            turn = PieceColor.BLACK,
+            phase = "place",
+            timeLimitMs = 10000,
+            board = board,
+            blackPieces = listOf(Coord(2, 2)),
+            whitePieces = listOf(Coord(0, 0)),
+            lastMoveBlack = null,
+            lastMoveWhite = null,
+            forbiddenReturn = null
+        )
+        val placeChoice = engine.chooseMove(placeTask, AiProfile.SUPER_ULTRA, 150L)
+        assertTrue(placeChoice.move is KeishiMove.Place)
+        assertTrue(KeishiAiEngine.isLegalMove(placeTask, placeChoice.move))
+        assertTrue(placeChoice.comment.contains("超超むず"))
     }
 }

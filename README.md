@@ -17,7 +17,7 @@
   - **通常形四**：自由な連続対局数（1・2・5・10・100局…先後自動入替）と、全AIによる **総当たりリーグ戦**（1開催ごとに `2026_1`, `2026_2`… の専用シートを `4. 成績・順位表` の右側へ自動作成して永久保存）に対応。`4. 成績・順位表` では **実力レート (Elo)**（初期1500・K=32）を自動計算。
   - **準形四（初期配置固定）**：1手・2手で必勝詰みにならないバランス配置を自動生成し、必ず **同一配置・先後入替の2局セット** で対局。公式順位・実力レートには混ぜず【参考記録】として別枠集計。
 - **外部AIセルフチェッカー同梱**：`tools/ai_self_checker.html` をブラウザで開くだけで、本番登録前に「通信プロトコル・空きマス配置・8方向移動・直前戻し禁止回避・10秒以内応答」の5項目を自己点検可能。
-- **配布用サンプルAI同梱**：コピペ5分で参戦できる最小ランダムAI（`ai-templates/gas-random-ai`）と、ビットボード反復深化PVS探索の強AI（`ai-templates/gas-strong-ai`）を収録。
+- **配布用サンプル・移植AI同梱**：コピペ5分で参加できる最小ランダムAI（`ai-templates/gas-random-ai`）、ビットボード探索の **超むずAI**（`ai-templates/gas-strong-ai`）、さらに進化させた **超超むずAI**（`ai-templates/gas-super-ultra-ai`）に加え、外部強豪エンジン完全移植の **Quadivex (QDX3)**（`ai-templates/gas-quadivex-ai`）・**WebKC (Rust版 L7)**（`ai-templates/gas-webkc-rust-ai`）を収録。
 
 ## フォルダ構成
 
@@ -37,18 +37,22 @@ app-game-keishi-ai/
 │   ├── MatchRunner.gs            # 1手ステップ進行・連続対局・総当たりリーグ戦・Push/Pull制御
 │   ├── KjfExporter.gs            # KJF v1.0 棋譜出力
 │   └── ViewerDialog.html         # 「形四 AI 対局場」観戦・対局履歴リプレイ・参加者管理UI
-├── ai-templates/                 # 配布用 Push型 GAS サンプルAI
+├── ai-templates/                 # 配布用 Push型 GAS AI テンプレート
 │   ├── gas-random-ai/            # 最小ランダムAI
-│   └── gas-strong-ai/            # ビットボード探索 強AI
+│   ├── gas-strong-ai/            # 超むずAI（ビットボード探索 強AI）
+│   ├── gas-super-ultra-ai/       # 超超むずAI（次世代ゼロアロケーション探索・脅威延長・禁手読み強化）
+│   ├── gas-quadivex-ai/          # Quadivex (QDX3) 完全移植版（準形四専用・MIT）
+│   └── gas-webkc-rust-ai/        # WebKC (Rust版 レベル7) 完全移植版（準形四専用・MIT）
 ├── android-ai-client/            # 対戦者 Android アプリ（Pull型クライアント兼 動作確認アプリ）
 │   └── app/src/main/java/com/kjsugi77/keishi/ai/
-│       ├── engine/               # Kotlin 移植版 超むずAI / ふつうAI / ランダムAI
+│       ├── engine/               # Kotlin 移植版 超超むず / 超むず / ふつう / ランダムAI
 │       ├── network/              # GAS 302リダイレクト対応 Pull API クライアント
-│       └── ui/                   # Jetpack Compose ライブ盤面・AIテスト・接続テスト画面
+│       └── ui/                   # Jetpack Compose ライブ盤面・接続テスト・設定UI
 └── tests/                        # ローカル自動検証スイート（V8 + 公式KJFバリデータ）
     ├── verify_rules_and_kjf.py   # Phase 1: 審判ルール＆KJF v1.0 検証
     ├── verify_arena_e2e.py       # Phase 2: 対局場全体＆サンプルAI・履歴リプレイ E2E検証
-    └── verify_phase4_tournament.py # Phase 4: 連続対局・バランス準形四・総当たり・実力レート検証
+    ├── verify_phase4_tournament.py # Phase 4: 連続対局・バランス準形四・総当たり・実力レート検証
+    └── verify_ported_ais.py      # 移植AI（Quadivex / WebKC）＆超超むずAI 検証
 ```
 
 ## クイックスタート
@@ -67,7 +71,7 @@ app-game-keishi-ai/
   cd android-ai-client
   .\gradlew.bat testDebugUnitTest assembleDebug
   ```
-- **主な機能**：**対局場 接続URL** 入力（自動保存）→ **接続テスト** → ワンタップ参戦（`1. 参加者一覧` に自動表示）→ 端末内 AI（超むず / ふつう / ランダム / 人間操作）による自動思考＆ライブ 5×5 盤面同期、オフライン「AIテスト」、画面回転耐性＆画面スリープ防止、通信・審判ログ表示。
+- **主な機能**：**対局場 接続URL** 入力（自動保存）→ **接続テスト** → ワンタップ参加（`1. 参加者一覧` に自動表示）→ 端末内 AI（**超超むず** / 超むず / ふつう / ランダム / 人間操作）による自動思考＆ライブ 5×5 盤面同期、画面回転耐性＆画面スリープ防止、通信・審判ログ表示。
 
 ## ローカル自動検証の実行
 
@@ -77,8 +81,11 @@ python -m venv .venv
 .venv\Scripts\python.exe tests\verify_rules_and_kjf.py
 .venv\Scripts\python.exe tests\verify_arena_e2e.py
 .venv\Scripts\python.exe tests\verify_phase4_tournament.py
+.venv\Scripts\python.exe tests\verify_ported_ais.py
 ```
 
 ## ライセンス・謝辞
 
 - KJF v1.0 スキーマおよび検証ツール（`tests/vendor/keishi-kjf/`, `tests/vendor/keishi-replay/`）は MIT License のもとで [yasushi00/keishi-kjf](https://github.com/yasushi00/keishi-kjf) および [yasushi00/keishi-replay](https://github.com/yasushi00/keishi-replay) を参照・利用しています。
+- `ai-templates/gas-quadivex-ai/Code.gs` は MIT License（Copyright (c) 2026 Yasushi Ishizuka）のもとで [yasushi00/Quadivex](https://github.com/yasushi00/Quadivex)（`enhanced_engine.c`, QDX3 / level 10）を純 JavaScript（GAS）へ完全移植したものです。
+- `ai-templates/gas-webkc-rust-ai/Code.gs` は MIT License（Copyright (c) 2026 Bizan Nishimura）のもとで [lipoyang/WebKC](https://github.com/lipoyang/WebKC)（`src/board.rs`, `src/engine.rs`, Level 7）を純 JavaScript（GAS）へ完全移植したものです。
