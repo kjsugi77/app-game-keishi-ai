@@ -506,6 +506,18 @@
       font-weight: 700;
       position: sticky;
       top: 0;
+      z-index: 1;
+    }
+    .part-table tr.part-row { cursor: pointer; }
+    .part-table tr.part-row:hover { background: #f1f5f9; }
+    .part-table tr.part-row.selected { background: #eff6ff; }
+    .league-chk {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      cursor: pointer;
+      accent-color: var(--success);
+      vertical-align: middle;
     }
 
     /* Status & Footer */
@@ -762,19 +774,25 @@
             <input id="inpLeagueGames" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="1" />
             <span>局の</span>
             <button id="btnLeague" type="button" class="success" onclick="startRoundRobinLeague()">総当たり戦</button>
-            <span>：参加者全員で総当たりで戦います。</span>
+            <span id="leagueHintText">：下の表で選択したAIで対戦します。</span>
           </div>
         </div>
 
         <div class="card log-card">
           <div class="section-head">
             <span>参加者一覧</span>
-            <span id="partSummaryText" style="font-weight:600;">0件</span>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="btn-xs" onclick="setLeagueSelectionPreset('all')">全選択</button>
+              <button type="button" class="btn-xs" onclick="setLeagueSelectionPreset('online')">接続中</button>
+              <button type="button" class="btn-xs" onclick="setLeagueSelectionPreset('none')">解除</button>
+              <span id="partSummaryText" style="font-weight:600;margin-left:2px;">選択 0/0件</span>
+            </div>
           </div>
           <div style="flex:1;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;">
             <table class="part-table">
               <thead>
                 <tr>
+                  <th style="width:42px;text-align:center;">参加</th>
                   <th>AI名</th>
                   <th>方式</th>
                   <th>接続状態</th>
@@ -819,6 +837,12 @@
     var autoPlaying = false;
     var stepInFlight = false;
     var autoTimer = null;
+    var stepWatchdogTimer = null;
+    var activeStepReqId = 0;
+    var stepRetryKey = '';
+    var stepRetryCount = 0;
+    var MAX_STEP_RETRIES = 2;
+    var leagueSelectedIds = {};
     var replayIndex = 0;
     var followLatest = true;
     var STEP_INTERVAL_MS = 350;
@@ -1080,20 +1104,92 @@
       return { depth: depth, evalNum: evalNum, nodes: nodes, note: note };
     }
 
+    function isParticipantOnline(p) {
+      var st = String((p && p.status) || '');
+      return st.indexOf('OK') >= 0 || st.indexOf('待機中') >= 0;
+    }
+
+    function syncLeagueSelection(list) {
+      var arr = list || [];
+      var alive = {};
+      var nextMap = {};
+      arr.forEach(function (p) {
+        alive[p.id] = true;
+        if (Object.prototype.hasOwnProperty.call(leagueSelectedIds, p.id)) {
+          nextMap[p.id] = !!leagueSelectedIds[p.id];
+        } else {
+          // 初期表示時のみ「接続OK / 待機中」のAIを自動でチェック状態にする
+          nextMap[p.id] = isParticipantOnline(p);
+        }
+      });
+      leagueSelectedIds = nextMap;
+    }
+
+    function getSelectedLeagueParticipantIds() {
+      var list = arenaData.participants || [];
+      var ids = [];
+      list.forEach(function (p) {
+        if (leagueSelectedIds[p.id]) ids.push(p.id);
+      });
+      return ids;
+    }
+
+    function updateLeagueControls() {
+      var list = arenaData.participants || [];
+      var selCount = getSelectedLeagueParticipantIds().length;
+      document.getElementById('partSummaryText').textContent = '選択 ' + selCount + '/' + list.length + '件';
+      var hint = document.getElementById('leagueHintText');
+      if (hint) {
+        if (selCount < 2) {
+          hint.textContent = '：2体以上✓してください（現在' + selCount + '体）';
+        } else {
+          var cards = (selCount * (selCount - 1)) / 2;
+          hint.textContent = '：選択' + selCount + '体（' + cards + 'カード）で対戦します。';
+        }
+      }
+      var matchRunning = hasMoreAutoSteps(arenaData.match);
+      document.getElementById('btnLeague').disabled = matchRunning || stepInFlight || selCount < 2;
+    }
+
+    function toggleLeagueParticipant(id, ev) {
+      if (ev) ev.stopPropagation();
+      leagueSelectedIds[id] = !leagueSelectedIds[id];
+      renderParticipantsTable();
+      updateLeagueControls();
+    }
+
+    function setLeagueSelectionPreset(preset) {
+      var list = arenaData.participants || [];
+      var nextMap = {};
+      list.forEach(function (p) {
+        if (preset === 'all') nextMap[p.id] = true;
+        else if (preset === 'online') nextMap[p.id] = isParticipantOnline(p);
+        else nextMap[p.id] = false;
+      });
+      leagueSelectedIds = nextMap;
+      renderParticipantsTable();
+      updateLeagueControls();
+    }
+
     function renderParticipantsTable() {
       var list = arenaData.participants || [];
+      syncLeagueSelection(list);
       document.getElementById('partCountTab').textContent = list.length;
-      document.getElementById('partSummaryText').textContent = list.length + '件';
       var tbody = document.getElementById('participantsTbody');
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:12px;">登録済みの参加AIがありません</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:12px;">登録済みの参加AIがありません</td></tr>';
+        updateLeagueControls();
         return;
       }
       var html = '';
       list.forEach(function (p) {
         var kind = p.connectionType === 'ANDROID_PULL' ? 'Android' : 'Web URL';
+        var checked = !!leagueSelectedIds[p.id];
+        var safeIdAttr = escapeHtml(p.id).replace(/'/g, '&#39;');
         html +=
-          '<tr>' +
+          '<tr class="part-row' + (checked ? ' selected' : '') + '" onclick="toggleLeagueParticipant(\'' + safeIdAttr + '\')">' +
+          '<td style="text-align:center;"><input type="checkbox" class="league-chk"' + (checked ? ' checked' : '') +
+          ' onclick="toggleLeagueParticipant(\'' + safeIdAttr + '\', event)" aria-label="' + escapeHtml(p.name) + 'をリーグ戦に参加" /></td>' +
           '<td style="font-weight:700;">' + escapeHtml(p.name) + '</td>' +
           '<td>' + kind + '</td>' +
           '<td>' + escapeHtml(p.status) + '</td>' +
@@ -1101,6 +1197,7 @@
           '</tr>';
       });
       tbody.innerHTML = html;
+      updateLeagueControls();
     }
 
     function renderHistoryList() {
@@ -1163,7 +1260,7 @@
         document.getElementById('btnAutoToggle').textContent = '再開';
         document.getElementById('btnInterrupt').disabled = true;
         document.getElementById('btnStart').disabled = !hasPlayers || stepInFlight;
-        document.getElementById('btnLeague').disabled = (arenaData.participants || []).length < 2 || stepInFlight;
+        updateLeagueControls();
         renderBoardAt(0);
         return;
       }
@@ -1225,7 +1322,7 @@
       document.getElementById('btnInterrupt').disabled = !canContinue;
       // 対局中は勝負がつくか中止するまで［対局開始］［総当たり戦］を押せないようにする
       document.getElementById('btnStart').disabled = matchRunning || stepInFlight || !hasPlayers;
-      document.getElementById('btnLeague').disabled = matchRunning || stepInFlight || (arenaData.participants || []).length < 2;
+      updateLeagueControls();
 
       var logList = document.getElementById('logList');
       var logTbody = document.getElementById('logTbody');
@@ -1387,6 +1484,8 @@
         return;
       }
       stopAutoTimer();
+      stepRetryCount = 0;
+      stepRetryKey = '';
       viewingHistory = null;
       activeHistoryRow = null;
       var blackId = document.getElementById('selBlack').value;
@@ -1438,10 +1537,13 @@
         return;
       }
       stopAutoTimer();
+      stepRetryCount = 0;
+      stepRetryKey = '';
       viewingHistory = null;
       activeHistoryRow = null;
-      if (!arenaData.participants || arenaData.participants.length < 2) {
-        setStatus('総当たり戦には 2 体以上の参加AI登録が必要です。', 'err');
+      var selectedIds = getSelectedLeagueParticipantIds();
+      if (selectedIds.length < 2) {
+        setStatus('総当たり戦には 2 体以上の参加AIを✓で選択してください。', 'err');
         return;
       }
       var sec = Math.max(1, parseInt(document.getElementById('inpSec').value, 10) || 10);
@@ -1450,7 +1552,7 @@
       var numGames = Math.max(1, Math.min(20, parseInt(leagueInp ? leagueInp.value : '1', 10) || 1));
       var mode = document.getElementById('selMode').value;
 
-      setStatus('総当たり戦を編成しています...', '');
+      setStatus('選択した' + selectedIds.length + '体で総当たり戦を編成しています...', '');
       document.getElementById('btnLeague').disabled = true;
 
       google.script.run
@@ -1468,6 +1570,7 @@
           setStatus('総当たり戦の開始エラー: ' + (err && err.message ? err.message : err), 'err');
         })
         .apiStartTournament({
+          participantIds: selectedIds,
           mode: mode,
           numGames: numGames,
           timeLimitMs: sec * 1000,
@@ -1476,8 +1579,77 @@
         });
     }
 
+    function clearStepWatchdog() {
+      if (stepWatchdogTimer) { clearTimeout(stepWatchdogTimer); stepWatchdogTimer = null; }
+    }
+
     function stopAutoTimer() {
       if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+      clearStepWatchdog();
+    }
+
+    function isTransientStepError(msg) {
+      return /起動時間の最大値|exceeded maximum execution time|service error|script error|timed out|タイムアウト|通信エラー|他の処理を実行中|遅延/i.test(String(msg || ''));
+    }
+
+    function getStepWatchdogMs() {
+      var match = arenaData.match;
+      var sec = match && match.timeLimitMs ? match.timeLimitMs / 1000 : (parseInt(document.getElementById('inpSec').value, 10) || 10);
+      return Math.max(45000, Math.round(sec * 1000 + 30000));
+    }
+
+    function recoverAutoStep(myReqId, isAuto, reasonText, manualBasePly) {
+      if (myReqId !== activeStepReqId) return;
+      activeStepReqId++;
+      clearStepWatchdog();
+      stepInFlight = false;
+
+      var m = arenaData.match;
+      var key = m && m.hasMatch ? (m.matchId || '') + ':' + (m.ply || 0) : '';
+      if (key !== stepRetryKey) {
+        stepRetryKey = key;
+        stepRetryCount = 0;
+      }
+
+      var canAutoRetry = isAuto && autoPlaying && isTransientStepError(reasonText) && stepRetryCount < MAX_STEP_RETRIES;
+      if (!canAutoRetry) {
+        autoPlaying = false;
+        stopAutoTimer();
+        var hint = isTransientStepError(reasonText) ? '（「再開」を押すと続きから再試行できます）' : '';
+        setStatus('進行エラー: ' + reasonText + hint, 'err');
+        renderUI();
+        return;
+      }
+
+      stepRetryCount++;
+      setStatus('GAS応答の遅延・一時エラーを検出。状態を確認して自動復旧中 (' + stepRetryCount + '/' + MAX_STEP_RETRIES + ')...', '');
+      renderUI();
+
+      autoTimer = setTimeout(function () {
+        if (!autoPlaying) return;
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (!autoPlaying) return;
+            if (res && res.match && res.match.hasMatch) {
+              arenaData.match = res.match;
+              followLatest = true;
+              if (res.match.status !== 'playing') refreshHistoryOnly();
+            }
+            if (!hasMoreAutoSteps(arenaData.match)) {
+              autoPlaying = false;
+              renderUI();
+              setStatus('対局・リーグ戦は完了しています。', 'ok');
+              return;
+            }
+            renderUI();
+            scheduleNextStep(400);
+          })
+          .withFailureHandler(function () {
+            if (!autoPlaying) return;
+            scheduleNextStep(800);
+          })
+          .apiGetArenaState();
+      }, 2000);
     }
 
     function scheduleNextStep(delayMs) {
@@ -1500,12 +1672,24 @@
         stopAutoTimer();
         autoPlaying = false;
       }
+      clearStepWatchdog();
+      var myReqId = ++activeStepReqId;
       stepInFlight = true;
       renderUI();
 
+      // GAS 6分タイムアウトを待たずにハングを検知し、自動復旧・再試行する
+      var watchdogMs = getStepWatchdogMs();
+      stepWatchdogTimer = setTimeout(function () {
+        recoverAutoStep(myReqId, isAuto, 'GAS応答のタイムアウト（' + Math.round(watchdogMs / 1000) + '秒超過）', basePly);
+      }, watchdogMs);
+
       google.script.run
         .withSuccessHandler(function (match) {
+          if (myReqId !== activeStepReqId) return;
+          clearStepWatchdog();
           stepInFlight = false;
+          stepRetryCount = 0;
+          stepRetryKey = '';
           arenaData.match = match;
           followLatest = true;
           var more = hasMoreAutoSteps(match);
@@ -1539,11 +1723,9 @@
           renderUI();
         })
         .withFailureHandler(function (err) {
-          stepInFlight = false;
-          autoPlaying = false;
-          stopAutoTimer();
-          setStatus('進行エラー: ' + (err && err.message ? err.message : err), 'err');
-          renderUI();
+          if (myReqId !== activeStepReqId) return;
+          var msg = err && err.message ? err.message : String(err);
+          recoverAutoStep(myReqId, isAuto, msg, basePly);
         })
         .apiStepMatch(arenaData.match.matchId, isManualWait ? basePly + 1 : null);
     }
@@ -1583,6 +1765,10 @@
       var willResume = !autoPlaying;
       autoPlaying = willResume;
       stopAutoTimer();
+      if (!willResume) {
+        activeStepReqId++;
+        stepInFlight = false;
+      }
       renderUI();
 
       // サーバー側の paused 状態を同期：一時停止時に進行中の1手（Web AI / Android）があれば
@@ -1612,6 +1798,8 @@
 
     function interruptMatch() {
       stopAutoTimer();
+      activeStepReqId++;
+      stepInFlight = false;
       autoPlaying = false;
       var inTour = arenaData.match && arenaData.match.tournament && arenaData.match.tournament.status === 'running';
       setStatus(inTour ? '総当たり戦を中止しています...' : '対局を中止しています...', '');
@@ -1715,7 +1903,7 @@
     var GUIDE_TABS = [
       '<div class="guide-diagram"><div class="diagram-step">① 参加AI確認</div><span>→</span><div class="diagram-step">② 対局数設定</div><span>→</span><div class="diagram-step">③ 対局開始</div><span>→</span><div class="diagram-step">④ 履歴再生</div></div>' +
       '<div class="guide-item">・対局開始／1手進行：「対局開始」は自動進行、「1手進行」は最初から1手ずつ進めることができます。対局中は終了または「中止」するまで次の対局は開始できません。</div>' +
-      '<div class="guide-item">・総当たり戦：「参加者一覧・登録」タブから全参加AIでの総当たり戦を開始でき、完了時に「2026_1」等の専用シートへ自動保存します。</div>' +
+      '<div class="guide-item">・総当たり戦：「参加者一覧・登録」タブで✓した参加AIで総当たり戦を開始でき、完了時に「2026_1」等の専用シートへ自動保存します。</div>' +
       '<div class="guide-item">・対局履歴の再生：左下の「対局履歴」をクリックすると、いつでも盤面へ読み込んで全手を再生できます。</div>',
       '<div class="guide-item">・通常形四：空の盤に4コマずつ配置後、周囲8方向へ1マス移動。公式順位と実力レート(Elo)に集計されます。</div>' +
       '<div class="guide-item">・準形四：偏り・1〜2手必勝を除いた初期配置から移動を開始。公平のため同じ初期配置で先後入替2局を行い、参考レートで別集計します。</div>' +

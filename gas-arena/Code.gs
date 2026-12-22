@@ -202,11 +202,19 @@ function apiStartTournament(formConfig) {
   var cfg = formConfig || {};
   var list = ArenaSheets.getParticipants();
   var selected = [];
-  if (Array.isArray(cfg.participantIds) && cfg.participantIds.length >= 2) {
+  if (Array.isArray(cfg.participantIds)) {
     var byId = {};
+    var seen = {};
     for (var i = 0; i < list.length; i++) byId[list[i].id] = list[i];
     for (var j = 0; j < cfg.participantIds.length; j++) {
-      if (byId[cfg.participantIds[j]]) selected.push(byId[cfg.participantIds[j]]);
+      var pid = String(cfg.participantIds[j] || '');
+      if (pid && !seen[pid] && byId[pid]) {
+        seen[pid] = true;
+        selected.push(byId[pid]);
+      }
+    }
+    if (selected.length < 2) {
+      throw new Error('総当たりリーグ戦には 2 体以上の参加AIを選択してください。');
     }
   } else {
     for (var k = 0; k < list.length; k++) {
@@ -825,6 +833,12 @@ var ArenaSheets = (function () {
       maxPly: Math.max(1, Math.round(raw.maxPly)),
       enableRepetitionDraw: raw.enableRepetitionDraw
     };
+  }
+
+  function syncArenaPlayerLabels(blackName, whiteName) {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sh = getArenaSheet(ss) || ensureArenaSheet(ss);
+    sh.getRange('B3:B4').setValues([[blackName || ''], [whiteName || '']]);
   }
 
   function renderArenaBoard(record) {
@@ -1608,6 +1622,7 @@ var ArenaSheets = (function () {
     readRawSheetConfig: readRawSheetConfig,
     writeMatchConfigToSheet: writeMatchConfigToSheet,
     readMatchConfigFromSheet: readMatchConfigFromSheet,
+    syncArenaPlayerLabels: syncArenaPlayerLabels,
     renderArenaBoard: renderArenaBoard,
     appendKjfLog: appendKjfLog,
     getMatchHistoryList: getMatchHistoryList,

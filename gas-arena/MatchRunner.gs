@@ -113,6 +113,12 @@ var MatchRunner = (function () {
   // Push型 AI 通信（ping / think）
   // ===========================================================================
 
+  function extractRedirectLocation(res) {
+    if (!res || typeof res.getHeaders !== 'function') return null;
+    var headers = res.getHeaders() || {};
+    return headers.Location || headers.location || null;
+  }
+
   function postJsonWithRedirect(url, bodyObj) {
     var started = Date.now();
     try {
@@ -120,11 +126,24 @@ var MatchRunner = (function () {
         method: 'post',
         contentType: 'application/json',
         payload: JSON.stringify(bodyObj),
-        followRedirects: true,
+        followRedirects: false,
         muteHttpExceptions: true
       });
-      var elapsedMs = Date.now() - started;
       var code = res.getResponseCode();
+      // GAS Webアプリは POST に対して 302 で GET(script.googleusercontent.com) へリダイレクトする
+      var hops = 0;
+      while ((code === 301 || code === 302 || code === 303 || code === 307 || code === 308) && hops < 3) {
+        var loc = extractRedirectLocation(res);
+        if (!loc) break;
+        res = UrlFetchApp.fetch(loc, {
+          method: 'get',
+          followRedirects: false,
+          muteHttpExceptions: true
+        });
+        code = res.getResponseCode();
+        hops++;
+      }
+      var elapsedMs = Date.now() - started;
       var text = res.getContentText();
 
       if (code < 200 || code >= 300) {
@@ -546,6 +565,9 @@ var MatchRunner = (function () {
 
     saveActiveMatch(record);
     if (typeof ArenaSheets !== 'undefined') {
+      if (typeof ArenaSheets.syncArenaPlayerLabels === 'function') {
+        ArenaSheets.syncArenaPlayerLabels(nextBlack.name, nextWhite.name);
+      }
       ArenaSheets.renderArenaBoard(record);
     }
     return record;
@@ -710,6 +732,9 @@ var MatchRunner = (function () {
 
     saveActiveMatch(record);
     if (typeof ArenaSheets !== 'undefined') {
+      if (typeof ArenaSheets.syncArenaPlayerLabels === 'function') {
+        ArenaSheets.syncArenaPlayerLabels(blackParticipant.name, whiteParticipant.name);
+      }
       ArenaSheets.renderArenaBoard(record);
     }
     return record;

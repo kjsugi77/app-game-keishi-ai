@@ -244,6 +244,80 @@ def test_phase4_two_game_and_round_robin_and_elo() -> None:
         + ", ".join(f"{r[1]}={r[2]}({r[4]}勝{r[5]}敗{r[6]}分)" for r in standings)
     )
 
+    # 5. リーグ戦の参加者選択（明示 participantIds 指定・重複除去・1体エラー・B3:B4同期・302手動リダイレクト）検証
+    sel_out = eval_json(
+        v8,
+        """
+        (function() {
+          var parts = apiGetArenaState().participants;
+          var ss = SpreadsheetApp.getActiveSpreadsheet();
+          var arenaSh = ss.getSheetByName('2. AI 対局場');
+
+          // 5a. 1体のみ選択時は全参加者フォールバックせずエラーになること
+          var threwTooFew = false;
+          try {
+            apiStartTournament({ participantIds: [parts[0].id], mode: 'initial_position', numGames: 2 });
+          } catch (e) {
+            threwTooFew = String(e.message || e).indexOf('2 体以上') >= 0;
+          }
+
+          // 5b. 3体中2体だけ選択（重複ID含む）-> 1カード（C(2,2)=1）のみ編成され、B3:B4が同期されること
+          var snap = apiStartTournament({
+            participantIds: [parts[1].id, parts[2].id, parts[1].id],
+            mode: 'initial_position',
+            numGames: 2,
+            timeLimitMs: 10000,
+            maxPly: 40
+          });
+          var b3 = String(arenaSh.getRange('B3').getValue());
+          var b4 = String(arenaSh.getRange('B4').getValue());
+
+          // 5c. 302手動リダイレクト（POST -> 302 Location -> GET）の動作検証
+          var origFetch = UrlFetchApp.fetch;
+          var calls = [];
+          UrlFetchApp.fetch = function(url, opts) {
+            calls.push({ url: url, method: opts.method, followRedirects: opts.followRedirects });
+            if (url === 'https://script.google.com/macros/s/REDIRECT_TEST/exec') {
+              return {
+                getResponseCode: function() { return 302; },
+                getHeaders: function() { return { Location: 'https://script.googleusercontent.com/macros/echo?k=1' }; },
+                getContentText: function() { return ''; }
+              };
+            }
+            return {
+              getResponseCode: function() { return 200; },
+              getHeaders: function() { return {}; },
+              getContentText: function() { return JSON.stringify({ ok: true, name: 'RedirectBot' }); }
+            };
+          };
+          var pingRes = MatchRunner.pingPushAi('https://script.google.com/macros/s/REDIRECT_TEST/exec');
+          UrlFetchApp.fetch = origFetch;
+
+          return {
+            threwTooFew: threwTooFew,
+            totalFixtures: snap.tournament.totalFixtures,
+            p1Name: snap.tournament.fixtures[0].p1Name,
+            p2Name: snap.tournament.fixtures[0].p2Name,
+            b3: b3,
+            b4: b4,
+            expectedP1: parts[1].name,
+            expectedP2: parts[2].name,
+            pingOk: pingRes.ok && pingRes.profile && pingRes.profile.name === 'RedirectBot',
+            redirectCalls: calls
+          };
+        })()
+        """,
+    )
+    assert sel_out["threwTooFew"] is True, f"Expected error for <2 selected participants: {sel_out}"
+    assert sel_out["totalFixtures"] == 1, f"Expected 1 fixture for 2 selected AIs, got {sel_out}"
+    assert sel_out["p1Name"] == sel_out["expectedP1"] and sel_out["p2Name"] == sel_out["expectedP2"]
+    assert sel_out["b3"] == sel_out["expectedP1"] and sel_out["b4"] == sel_out["expectedP2"], f"B3:B4 not synced: {sel_out}"
+    assert sel_out["pingOk"] is True
+    assert len(sel_out["redirectCalls"]) == 2
+    assert sel_out["redirectCalls"][0]["method"] == "post" and sel_out["redirectCalls"][0]["followRedirects"] is False
+    assert sel_out["redirectCalls"][1]["method"] == "get"
+    print("[PASS] リーグ戦参加者選択（指定2体のみ1カード・1体エラー拒否・B3:B4同期・302手動リダイレクト）検証")
+
     cli_count = verifier.run_cli_batch()
     print(f"[PASS] Official tools/kjf_validate.py CLI passed on all {cli_count} Phase 4 two-game KJF v1.0 files (0 errors)")
 
