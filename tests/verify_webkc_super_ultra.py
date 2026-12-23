@@ -40,6 +40,7 @@ def test_static_integrity() -> None:
         "Cargo.toml",
         "Cargo.lock",
         "InitialPosition.csv",
+        "InitialPosition1811.csv",
         "index.html",
         "kifu.js",
         "webkc.css",
@@ -68,6 +69,8 @@ def test_static_integrity() -> None:
 
     html = (WEBKC_DIR / "index.html").read_text(encoding="utf-8")
     assert 'value="super_ultra" selected' in html, "super_ultra must be default selected in index.html"
+    assert 'value="1811" selected' in html, "1811番手勝負 must be default selected in index.html"
+    assert "inputGameNum1811" in html, "inputGameNum1811 missing in index.html"
     assert "textThinkInfo" in html, "textThinkInfo display element missing in index.html"
 
     # Verify relative script/link href/src references exist
@@ -82,7 +85,7 @@ def test_static_integrity() -> None:
         assert not re.search(r"\b\d+n\b|\b0x[0-9a-fA-F]+n\b", txt), f"BigInt literal found in {js_file}"
 
     dist_sh = (WEBKC_DIR / "dist.sh").read_text(encoding="utf-8")
-    for name in ("super_ultra_engine.js", "webkc_js_runtime.js", "runtime_loader.js", "LICENSE"):
+    for name in ("super_ultra_engine.js", "webkc_js_runtime.js", "runtime_loader.js", "InitialPosition1811.csv", "LICENSE"):
         assert name in dist_sh, f"{name} missing in dist.sh"
 
     print("[PASS] Static integrity, MIT LICENSE, asset references & dist.sh check")

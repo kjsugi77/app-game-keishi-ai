@@ -8,6 +8,7 @@ mkdir ./dist
 
 cp ./index.html ./dist/
 cp ./InitialPosition.csv ./dist/
+cp ./InitialPosition1811.csv ./dist/
 cp ./kifu.js ./dist/
 cp ./webkc.css ./dist/
 cp ./webkc.js ./dist/

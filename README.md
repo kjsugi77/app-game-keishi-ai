@@ -15,7 +15,7 @@
 - **KJF v1.0 完全準拠**：[yasushi00/keishi-kjf](https://github.com/yasushi00/keishi-kjf) の JSON Schema Draft 2020-12 ＆ `kjf_validate.py` 検証済み（単局 `single`・先後入替 2 局セット `two-game` 両対応）。棋譜ログは1行コンパクト保存で縦伸びしません。
 - **公平な準形四 ＆ 大会運営機能**：
   - **通常形四**：自由な連続対局数（1・2・5・10・100局…先後自動入替）と、全AIによる **総当たりリーグ戦**（1開催ごとに `2026_1`, `2026_2`… の専用シートを `4. 成績・順位表` の右側へ自動作成して永久保存）に対応。`4. 成績・順位表` では **実力レート (Elo)**（初期1500・K=32）を自動計算。
-  - **準形四（初期配置固定）**：1手・2手で必勝詰みにならないバランス配置を自動生成し、必ず **同一配置・先後入替の2局セット** で対局。公式順位・実力レートには混ぜず【参考記録】として別枠集計。
+  - **準形四（1811番手勝負）**：点対称・左右対称・対角対称の全公平配置から、16対称重複・初期正方形・1〜3手必勝を数学的に厳密除外した **全 1,811 種類**（番号指定または自動抽選）。必ず **同一配置・先後入替の2局セット** で対局し、公式順位・実力レートには混ぜず【参考記録】として別枠集計。
 - **外部AIセルフチェッカー同梱**：`tools/ai_self_checker.html` をブラウザで開くだけで、本番登録前に「通信プロトコル・空きマス配置・8方向移動・直前戻し禁止回避・10秒以内応答」の5項目を自己点検可能。
 - **配布用サンプル・移植AI同梱**：コピペ5分で参加できる最小ランダムAI（`ai-templates/gas-random-ai`）、ビットボード探索の **超むずAI**（`ai-templates/gas-strong-ai`）、さらに進化させた **超超むずAI**（`ai-templates/gas-super-ultra-ai`）に加え、外部強豪エンジン完全移植の **Quadivex (QDX3)**（`ai-templates/gas-quadivex-ai`）・**WebKC (Rust版 L7)**（`ai-templates/gas-webkc-rust-ai`）を収録。
 
@@ -43,7 +43,7 @@ app-game-keishi-ai/
 │   ├── gas-super-ultra-ai/       # 超超むずAI（次世代ゼロアロケーション探索・脅威延長・禁手読み強化）
 │   ├── gas-quadivex-ai/          # Quadivex (QDX3) 完全移植版（準形四専用・MIT）
 │   └── gas-webkc-rust-ai/        # WebKC (Rust版 レベル7) 完全移植版（準形四専用・MIT）
-├── webkc-super-ultra/            # ブラウザ対戦用 WebKC + 超超むず 統合版（Rust不要・MIT）
+├── webkc-super-ultra/            # ブラウザ対戦用 WebKC + 超超むず 統合版（1811番手勝負・96番勝負対応・Rust不要・MIT）
 ├── android-ai-client/            # 対戦者 Android アプリ（Pull型クライアント兼 動作確認アプリ）
 │   └── app/src/main/java/com/kjsugi77/keishi/ai/
 │       ├── engine/               # Kotlin 移植版 超超むず / 超むず / ふつう / ランダムAI

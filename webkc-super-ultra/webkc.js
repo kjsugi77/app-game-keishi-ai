@@ -13,6 +13,11 @@ const selectMove = document.getElementById('selectMove');
 const selectLevel = document.getElementById('selectLevel');
 const selectGameType = document.getElementById('selectGameType');
 const selectGameNum = document.getElementById('selectGameNum');
+const group1811 = document.getElementById('group1811');
+const inputGameNum1811 = document.getElementById('inputGameNum1811');
+const buttonPrev1811 = document.getElementById('buttonPrev1811');
+const buttonNext1811 = document.getElementById('buttonNext1811');
+const buttonRand1811 = document.getElementById('buttonRand1811');
 const buttonChange = document.getElementById('buttonChange');
 const buttonStart = document.getElementById('buttonStart');
 const textTurn = document.getElementById('textTurn');
@@ -71,12 +76,29 @@ let winner = NONE;
 let cpuLevel = "super_ultra";
 
 // 初期局面の数
-const initPosMax = 96;
-// 初期局面データ
-const initialPosition = new InitialPosition("InitialPosition.csv", initPosMax);
+const initPos1811Max = 1811;
+const initPos96Max = 96;
+// 初期局面データ（1811番手勝負: 全・公平対称／96番勝負: 従来互換）
+const initialPosition1811 = new InitialPosition("InitialPosition1811.csv", initPos1811Max);
+const initialPosition96 = new InitialPosition("InitialPosition.csv", initPos96Max);
+let current1811No = 1;
+let saved1811Input = "1";
 
 // ランダム局面データ
 let randomPosition;
+
+function clamp1811No(n) {
+    const num = parseInt(n, 10);
+    if (!isFinite(num)) return current1811No;
+    return Math.max(1, Math.min(initPos1811Max, num));
+}
+
+function setGameTypeVisibility() {
+    const t = selectGameType.value;
+    if (group1811) group1811.style.display = (t === "1811") ? "inline-flex" : "none";
+    selectGameNum.style.display = (t === "96") ? "block" : "none";
+    buttonChange.style.display = (t === "random") ? "block" : "none";
+}
 
 /********** アプリの初期化 ***********/
 async function app_init() {
@@ -89,13 +111,17 @@ async function app_init() {
 
     // 96番勝負のリスト生成
     selectGameNum.innerHTML = "";
-    for (let i = 0; i < initPosMax; i++) {
+    for (let i = 0; i < initPos96Max; i++) {
         const opt = document.createElement("option");
         opt.textContent = (i + 1) + "番";
         selectGameNum.appendChild(opt);
     }
-    // 96番勝負の初期局面データの読み込み
-    if (await initialPosition.load() === false) {
+    // 初期局面データの読み込み
+    const [ok1811, ok96] = await Promise.all([
+        initialPosition1811.load(),
+        initialPosition96.load()
+    ]);
+    if (!ok1811 || !ok96) {
         showMessage("エラー", "初期局面データの読み込みに失敗しました。");
     }
     // ランダム局面の生成
@@ -103,9 +129,12 @@ async function app_init() {
 
     // ゲーム設定の初期値
     selectMove.selectedIndex = 0;        // 先手
-    selectGameType.selectedIndex = 0;    // 96番勝負
-    selectGameNum.selectedIndex = 0;     // 1番目
+    selectGameType.value = "1811";       // 1811番手勝負（既定）
+    current1811No = 1;
+    inputGameNum1811.value = "1";
+    selectGameNum.selectedIndex = 0;     // 96番勝負 1番目
     selectLevel.value = "super_ultra";   // 超超むず (KjSugi77)
+    setGameTypeVisibility();
 
     // 盤面の初期化
     setInitialPosition();
@@ -306,29 +335,39 @@ function drawBoard() {
 
 // ボタン等の表示変更
 function updateControls() {
-    if (gameStatus === GameStatus.PLAYING) {
-        buttonStart.textContent = "投了する";
-        selectMove.disabled = true;
-        selectLevel.disabled = true;
-        selectGameType.disabled = true;
-        selectGameNum.disabled = true;
-    } else {
-        buttonStart.textContent = "対局開始";
-        selectMove.disabled = false;
-        selectLevel.disabled = false;
-        selectGameType.disabled = false;
-        selectGameNum.disabled = false;
-    }
+    const playing = gameStatus === GameStatus.PLAYING;
+    buttonStart.textContent = playing ? "投了する" : "対局開始";
+    selectMove.disabled = playing;
+    selectLevel.disabled = playing;
+    selectGameType.disabled = playing;
+    selectGameNum.disabled = playing;
+    if (inputGameNum1811) inputGameNum1811.disabled = playing;
+    if (buttonPrev1811) buttonPrev1811.disabled = playing;
+    if (buttonNext1811) buttonNext1811.disabled = playing;
+    if (buttonRand1811) buttonRand1811.disabled = playing;
+    buttonChange.disabled = playing;
 }
 
 // 初期配置
 function setInitialPosition() {
-    switch (selectGameType.selectedIndex) {
-        // 96番勝負
-        case 0: {
+    switch (selectGameType.value) {
+        // 1811番手勝負（全・公平対称／1〜3手必勝除外）
+        case "1811": {
+            const idx = clamp1811No(current1811No) - 1;
+            const black = initialPosition1811.black[idx];
+            const white = initialPosition1811.white[idx];
+            if (black && white) {
+                board.reset_with(black.stones, white.stones);
+            } else {
+                board.reset();
+            }
+            break;
+        }
+        // 96番勝負（従来互換）
+        case "96": {
             const initPosNo = selectGameNum.selectedIndex;
-            const black = initialPosition.black[initPosNo];
-            const white = initialPosition.white[initPosNo];
+            const black = initialPosition96.black[initPosNo];
+            const white = initialPosition96.white[initPosNo];
             if (black && white) {
                 board.reset_with(black.stones, white.stones);
             } else {
@@ -337,7 +376,7 @@ function setInitialPosition() {
             break;
         }
         // ランダム
-        case 1: {
+        default: {
             board = randomPosition.clone_js();
             break;
         }
@@ -528,14 +567,59 @@ function canvasBoard_onClick(px, py) {
 
 // 初期局面タイプの変更
 selectGameType.addEventListener('change', function () {
-    if (this.selectedIndex === 0) {
-        selectGameNum.style.display = "block";
-        buttonChange.style.display = "none";
-    } else {
-        selectGameNum.style.display = "none";
-        buttonChange.style.display = "block";
-    }
+    setGameTypeVisibility();
     setInitialPosition();
+});
+
+// 1811番手勝負の番号入力（タップ時自動クリア・未変更時復元・範囲クランプ）
+function apply1811No(no) {
+    current1811No = clamp1811No(no);
+    inputGameNum1811.value = String(current1811No);
+    setInitialPosition();
+}
+
+inputGameNum1811.addEventListener('focus', function () {
+    saved1811Input = inputGameNum1811.value || String(current1811No);
+    inputGameNum1811.value = '';
+});
+
+inputGameNum1811.addEventListener('blur', function () {
+    const clean = inputGameNum1811.value.replace(/[^0-9]/g, '');
+    if (!clean) {
+        inputGameNum1811.value = saved1811Input;
+        return;
+    }
+    apply1811No(clean);
+});
+
+inputGameNum1811.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+        inputGameNum1811.blur();
+    }
+});
+
+buttonPrev1811.addEventListener('click', function () {
+    const next = current1811No <= 1 ? initPos1811Max : current1811No - 1;
+    apply1811No(next);
+});
+
+buttonNext1811.addEventListener('click', function () {
+    const next = current1811No >= initPos1811Max ? 1 : current1811No + 1;
+    apply1811No(next);
+});
+
+buttonRand1811.addEventListener('click', function () {
+    const next = Math.floor(Math.random() * initPos1811Max) + 1;
+    apply1811No(next);
+});
+
+// 余白タップで入力フォーカス解除（ソフトウェアキーボードを閉じる）
+document.addEventListener('click', function (e) {
+    if (!e.target.closest('input, select, textarea, button')) {
+        if (document.activeElement && document.activeElement.blur) {
+            document.activeElement.blur();
+        }
+    }
 });
 
 // 96番勝負の局面選択の変更

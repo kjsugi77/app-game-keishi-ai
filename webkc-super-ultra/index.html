@@ -45,13 +45,21 @@
         </select>
       </div>
 
-      <div class="row-item">
+      <div class="row-item flex-wrap">
         <span>配置</span>
         <select id="selectGameType" class="form-select w-auto">
-          <option value="0">96番勝負</option>
-          <option value="1">ランダム</option>
+          <option value="1811" selected>1811番手勝負</option>
+          <option value="96">96番勝負</option>
+          <option value="random">ランダム</option>
         </select>
-        <select id="selectGameNum" class="form-select w-auto"></select>
+        <div id="group1811" class="d-inline-flex align-items-center gap-1">
+          <button id="buttonPrev1811" type="button" class="btn btn-outline-primary" style="min-width:38px;">＜</button>
+          <input id="inputGameNum1811" type="text" inputmode="numeric" pattern="[0-9]*" value="1" class="form-control text-center" style="width:74px;" aria-label="1811番手勝負の番号" />
+          <span>番</span>
+          <button id="buttonNext1811" type="button" class="btn btn-outline-primary" style="min-width:38px;">＞</button>
+          <button id="buttonRand1811" type="button" class="btn btn-outline-secondary">抽選</button>
+        </div>
+        <select id="selectGameNum" class="form-select w-auto" style="display:none"></select>
         <button id="buttonChange" class="btn btn-primary" style="display:none">チェンジ</button>
       </div>
 

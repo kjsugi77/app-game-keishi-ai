@@ -275,6 +275,7 @@ var MatchRunner = (function () {
     var lastMove = st.moveHistory.length > 0 ? st.moveHistory[st.moveHistory.length - 1] : null;
     out.matchId = st.matchId;
     out.mode = st.mode;
+    out.openingNo = record.openingNo || null;
     out.matchType = record.matchType || (record.totalGames === 2 ? 'two-game' : 'single');
     out.gameNo = record.gameNo || 1;
     out.totalGames = record.totalGames || 1;
@@ -508,12 +509,23 @@ var MatchRunner = (function () {
         nextFirst = 'white';
         nextInitialPieces = JudgeEngine.swapInitialPieces(record.pairGame1Archive.initialPieces);
       } else {
-        // 新しい2局ペアの第1局：新しいバランス初期配置を生成
+        // 新しい2局ペアの第1局：固定番号指定がなければ別の1811番手配置を抽選
         record.pairGame1Archive = null;
         nextBlack = record.seriesPlayers.p1;
         nextWhite = record.seriesPlayers.p2;
         nextFirst = 'black';
-        nextInitialPieces = JudgeEngine.generateRandomInitialPieces();
+        if (record.fixedOpeningNo) {
+          var nextFixed = JudgeEngine.getOpening1811(record.fixedOpeningNo);
+          nextInitialPieces = { black: nextFixed.black, white: nextFixed.white };
+          record.openingNo = nextFixed.openingNo;
+        } else {
+          var nextRand = JudgeEngine.pickRandomOpening1811();
+          if (JudgeEngine.OPENINGS_1811_COUNT > 1 && nextRand.openingNo === record.openingNo) {
+            nextRand = JudgeEngine.getOpening1811((nextRand.openingNo % JudgeEngine.OPENINGS_1811_COUNT) + 1);
+          }
+          nextInitialPieces = { black: nextRand.black, white: nextRand.white };
+          record.openingNo = nextRand.openingNo;
+        }
       }
     } else {
       // 通常形四：奇数局は p1 先攻(黒)、偶数局は p2 先攻(黒) で交互入替
@@ -663,8 +675,24 @@ var MatchRunner = (function () {
     var enableRepetitionDraw = cfg.enableRepetitionDraw !== undefined ? !!cfg.enableRepetitionDraw : true;
 
     var initialPieces = null;
+    var openingNo = null;
+    var fixedOpeningNo = null;
     if (mode === JudgeEngine.MODES.INITIAL_POSITION) {
-      initialPieces = cfg.initialPieces || JudgeEngine.generateRandomInitialPieces();
+      if (cfg.initialPieces) {
+        initialPieces = cfg.initialPieces;
+      } else {
+        var reqNo = parseInt(cfg.openingNo, 10);
+        if (isFinite(reqNo) && reqNo >= 1 && reqNo <= JudgeEngine.OPENINGS_1811_COUNT) {
+          var chosenFixed = JudgeEngine.getOpening1811(reqNo);
+          initialPieces = { black: chosenFixed.black, white: chosenFixed.white };
+          openingNo = chosenFixed.openingNo;
+          fixedOpeningNo = chosenFixed.openingNo;
+        } else {
+          var chosenRand = JudgeEngine.pickRandomOpening1811();
+          initialPieces = { black: chosenRand.black, white: chosenRand.white };
+          openingNo = chosenRand.openingNo;
+        }
+      }
     }
 
     var baseMatchId = cfg.matchId || generateMatchId();
@@ -702,11 +730,13 @@ var MatchRunner = (function () {
       matchType: matchType,
       gameNo: 1,
       totalGames: totalGames,
+      openingNo: openingNo,
+      fixedOpeningNo: fixedOpeningNo,
       tournamentId: cfg.tournamentId || null,
       eventName:
         cfg.eventName ||
         (mode === JudgeEngine.MODES.INITIAL_POSITION
-          ? '形四 AI 対局場（準形四 ' + totalGames + '局）'
+          ? '形四 AI 対局場（準形四 ' + (openingNo ? '1811番手 #' + openingNo + '・' : '') + totalGames + '局）'
           : totalGames > 1
           ? '形四 AI 対局場（連続' + totalGames + '局）'
           : '形四 AI 対局場'),
@@ -783,6 +813,13 @@ var MatchRunner = (function () {
       var mode = cfg.mode === JudgeEngine.MODES.INITIAL_POSITION
         ? JudgeEngine.MODES.INITIAL_POSITION
         : JudgeEngine.MODES.STANDARD;
+      var tourOpeningNo = null;
+      if (mode === JudgeEngine.MODES.INITIAL_POSITION && cfg.openingNo !== undefined && cfg.openingNo !== null && cfg.openingNo !== '') {
+        var parsedTourNo = parseInt(cfg.openingNo, 10);
+        if (isFinite(parsedTourNo) && parsedTourNo >= 1 && parsedTourNo <= JudgeEngine.OPENINGS_1811_COUNT) {
+          tourOpeningNo = parsedTourNo;
+        }
+      }
       var numGamesPerPair = resolveTotalGames(cfg, mode);
       var matchType = numGamesPerPair === 2 ? 'two-game' : numGamesPerPair > 2 ? 'series' : 'single';
       var timeLimitMs = typeof cfg.timeLimitMs === 'number' && cfg.timeLimitMs >= 1000 ? Math.floor(cfg.timeLimitMs) : 10000;
@@ -813,6 +850,7 @@ var MatchRunner = (function () {
         endedAt: null,
         status: 'running',
         mode: mode,
+        openingNo: tourOpeningNo,
         numGamesPerPair: numGamesPerPair,
         matchType: matchType,
         timeLimitMs: timeLimitMs,
@@ -830,6 +868,7 @@ var MatchRunner = (function () {
         blackParticipant: fixtures[0].p1,
         whiteParticipant: fixtures[0].p2,
         mode: mode,
+        openingNo: tourOpeningNo,
         numGames: numGamesPerPair,
         timeLimitMs: timeLimitMs,
         maxPly: maxPly,
@@ -911,6 +950,7 @@ var MatchRunner = (function () {
             blackParticipant: nextFix.p1,
             whiteParticipant: nextFix.p2,
             mode: tour.mode,
+            openingNo: tour.openingNo || null,
             numGames: tour.numGamesPerPair,
             timeLimitMs: tour.timeLimitMs,
             maxPly: tour.maxPly,

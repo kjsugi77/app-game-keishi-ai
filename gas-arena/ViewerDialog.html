@@ -686,11 +686,17 @@
             <label for="selMode">ルール</label>
             <select id="selMode" onchange="onModeChange()">
               <option value="standard">通常形四（公式順位対象）</option>
-              <option value="initial_position">準形四（同配置・先後入替2局／参考）</option>
+              <option value="initial_position">準形四（1811番手勝負・先後入替2局／参考）</option>
             </select>
             <label for="inpNumGames" style="min-width:42px;">対局数</label>
             <input id="inpNumGames" class="num-box" type="text" inputmode="numeric" pattern="[0-9]*" value="1" title="2局以上で先後交互入替の連続対局" />
             <span style="font-size:11px;color:var(--muted);">局</span>
+          </div>
+
+          <div id="openingNoWrap" class="row" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:7px;padding:4px 8px;">
+            <label for="inpOpeningNo" style="min-width:60px;color:#0369a1;">1811番手</label>
+            <input id="inpOpeningNo" class="num-box" style="width:62px;" type="text" inputmode="numeric" pattern="[0-9]*" value="" placeholder="自動" title="1〜1811の番号を指定（空欄で自動抽選）" />
+            <span style="font-size:11px;color:#0369a1;">番（1〜1811・空欄で自動抽選）</span>
           </div>
 
           <!-- 対局条件を独立した1行で明確に表示 -->
@@ -904,10 +910,24 @@
     function onModeChange() {
       var mode = document.getElementById('selMode').value;
       var inp = document.getElementById('inpNumGames');
+      var wrap = document.getElementById('openingNoWrap');
+      if (wrap) wrap.style.display = mode === 'initial_position' ? 'flex' : 'none';
       if (mode === 'initial_position') {
         var cur = parseInt(inp.value, 10) || 1;
         if (cur < 2) inp.value = '2';
       }
+    }
+
+    function readOpeningNoInput() {
+      var el = document.getElementById('inpOpeningNo');
+      if (!el) return null;
+      var raw = String(el.value || '').replace(/[^0-9]/g, '');
+      if (!raw) return null;
+      var n = parseInt(raw, 10);
+      if (!isFinite(n)) return null;
+      n = Math.max(1, Math.min(1811, n));
+      el.value = String(n);
+      return n;
     }
 
     function initBoardGrid() {
@@ -1265,8 +1285,11 @@
         return;
       }
 
+      var modeLabel = m.mode === 'standard'
+        ? '通常形四'
+        : (m.openingNo ? '準形四・1811番手 #' + m.openingNo : '準形四');
       var typeTag = !m.isHistoryReplay && m.totalGames > 1 ? '・' + (m.gameNo || 1) + '/' + m.totalGames + '局' : '';
-      idLabel.textContent = '#' + m.matchId + ' (' + (m.mode === 'standard' ? '通常形四' : '準形四') + typeTag + ')';
+      idLabel.textContent = '#' + m.matchId + ' (' + modeLabel + typeTag + ')';
       document.getElementById('blackNameLabel').textContent = m.players.black.name;
       document.getElementById('whiteNameLabel').textContent = m.players.white.name;
 
@@ -1394,6 +1417,7 @@
         document.getElementById('selMode').value = sheetConfig.mode || 'standard';
         document.getElementById('inpSec').value = sheetConfig.timeLimitSec || 10;
         document.getElementById('inpMaxPly').value = sheetConfig.maxPly || 200;
+        onModeChange();
       }
     }
 
@@ -1498,6 +1522,7 @@
       var maxPly = Math.max(1, parseInt(document.getElementById('inpMaxPly').value, 10) || 200);
       var numGames = Math.max(1, Math.min(200, parseInt(document.getElementById('inpNumGames').value, 10) || 1));
       var mode = document.getElementById('selMode').value;
+      var openingNo = mode === 'initial_position' ? readOpeningNoInput() : null;
 
       setStatus(singleStepStart ? '1手進行で対局を開始しています...' : '対局を開始しています...', '');
       document.getElementById('btnStart').disabled = true;
@@ -1524,6 +1549,7 @@
           blackId: blackId,
           whiteId: whiteId,
           mode: mode,
+          openingNo: openingNo,
           numGames: numGames,
           timeLimitMs: sec * 1000,
           maxPly: maxPly,
@@ -1551,6 +1577,7 @@
       var leagueInp = document.getElementById('inpLeagueGames');
       var numGames = Math.max(1, Math.min(20, parseInt(leagueInp ? leagueInp.value : '1', 10) || 1));
       var mode = document.getElementById('selMode').value;
+      var openingNo = mode === 'initial_position' ? readOpeningNoInput() : null;
 
       setStatus('選択した' + selectedIds.length + '体で総当たり戦を編成しています...', '');
       document.getElementById('btnLeague').disabled = true;
@@ -1572,6 +1599,7 @@
         .apiStartTournament({
           participantIds: selectedIds,
           mode: mode,
+          openingNo: openingNo,
           numGames: numGames,
           timeLimitMs: sec * 1000,
           maxPly: maxPly,
@@ -1906,7 +1934,7 @@
       '<div class="guide-item">・総当たり戦：「参加者一覧・登録」タブで✓した参加AIで総当たり戦を開始でき、完了時に「2026_1」等の専用シートへ自動保存します。</div>' +
       '<div class="guide-item">・対局履歴の再生：左下の「対局履歴」をクリックすると、いつでも盤面へ読み込んで全手を再生できます。</div>',
       '<div class="guide-item">・通常形四：空の盤に4コマずつ配置後、周囲8方向へ1マス移動。公式順位と実力レート(Elo)に集計されます。</div>' +
-      '<div class="guide-item">・準形四：偏り・1〜2手必勝を除いた初期配置から移動を開始。公平のため同じ初期配置で先後入替2局を行い、参考レートで別集計します。</div>' +
+      '<div class="guide-item">・準形四（1811番手勝負）：点対称・左右対称・対角対称の全公平配置から、16対称重複・初期正方形・1〜3手必勝を除いた全1,811種類から出題します（番号指定または自動抽選）。公平のため同じ初期配置で先後入替2局を行い、参考レートで別集計します。</div>' +
       '<div class="guide-item">・対局ログの見方：「先読み」＝何手先まで読んだか、「評価」＝盤面の有利度（＋有利・－不利）、「検討数」＝調べた盤面数、「備考」＝人間・必勝などの補足です。</div>',
       '<div class="guide-item">・Android アプリ参加：タブレット側のアプリで「対局場 接続URL」を設定して「対局場へ参加」を押すと自動登録されます。</div>' +
       '<div class="guide-item">・Web AI 参加：「参加者一覧・登録」タブに外部の「AI接続URL」を入力して「登録」を押します。</div>'
@@ -1934,6 +1962,18 @@
     attachAutoClearNumeric(document.getElementById('inpLeagueGames'));
     attachAutoClearNumeric(document.getElementById('inpSec'));
     attachAutoClearNumeric(document.getElementById('inpMaxPly'));
+    (function (opEl) {
+      if (!opEl) return;
+      var savedOp = opEl.value;
+      opEl.addEventListener('focus', function () { savedOp = opEl.value; opEl.value = ''; });
+      opEl.addEventListener('blur', function () {
+        var clean = opEl.value.replace(/[^0-9]/g, '');
+        if (!clean) { opEl.value = savedOp && opEl.value === '' ? '' : savedOp; return; }
+        var n = Math.max(1, Math.min(1811, parseInt(clean, 10) || 1));
+        opEl.value = String(n);
+      });
+    })(document.getElementById('inpOpeningNo'));
+    onModeChange();
     attachLongPress(document.getElementById('btnInterrupt'), 1000, interruptMatch);
     loadArenaState();
   </script>

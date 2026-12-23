@@ -186,10 +186,18 @@ function apiStartMatch(formConfig) {
     maxPly: formConfig.maxPly || 200,
     enableRepetitionDraw: formConfig.enableRepetitionDraw !== false
   });
+  var parsedOpeningNo = null;
+  if (formConfig.openingNo !== undefined && formConfig.openingNo !== null && String(formConfig.openingNo).trim() !== '') {
+    var oNum = parseInt(formConfig.openingNo, 10);
+    if (isFinite(oNum) && oNum >= 1 && oNum <= JudgeEngine.OPENINGS_1811_COUNT) {
+      parsedOpeningNo = oNum;
+    }
+  }
   return MatchRunner.startMatch({
     blackParticipant: black,
     whiteParticipant: white,
     mode: formConfig.mode,
+    openingNo: parsedOpeningNo,
     numGames: formConfig.numGames,
     matchType: formConfig.matchType,
     timeLimitMs: formConfig.timeLimitMs,
@@ -224,9 +232,17 @@ function apiStartTournament(formConfig) {
     }
     if (selected.length < 2) selected = list;
   }
+  var parsedTourOpeningNo = null;
+  if (cfg.openingNo !== undefined && cfg.openingNo !== null && String(cfg.openingNo).trim() !== '') {
+    var toNum = parseInt(cfg.openingNo, 10);
+    if (isFinite(toNum) && toNum >= 1 && toNum <= JudgeEngine.OPENINGS_1811_COUNT) {
+      parsedTourOpeningNo = toNum;
+    }
+  }
   return MatchRunner.startRoundRobinTournament({
     participants: selected,
     mode: cfg.mode,
+    openingNo: parsedTourOpeningNo,
     numGames: cfg.numGames,
     matchType: cfg.matchType,
     timeLimitMs: cfg.timeLimitMs,
