@@ -43,6 +43,7 @@ app-game-keishi-ai/
 │   ├── gas-super-ultra-ai/       # 超超むずAI（次世代ゼロアロケーション探索・脅威延長・禁手読み強化）
 │   ├── gas-quadivex-ai/          # Quadivex (QDX3) 完全移植版（準形四専用・MIT）
 │   └── gas-webkc-rust-ai/        # WebKC (Rust版 レベル7) 完全移植版（準形四専用・MIT）
+├── webkc-super-ultra/            # ブラウザ対戦用 WebKC + 超超むず 統合版（Rust不要・MIT）
 ├── android-ai-client/            # 対戦者 Android アプリ（Pull型クライアント兼 動作確認アプリ）
 │   └── app/src/main/java/com/kjsugi77/keishi/ai/
 │       ├── engine/               # Kotlin 移植版 超超むず / 超むず / ふつう / ランダムAI
@@ -89,3 +90,4 @@ python -m venv .venv
 - KJF v1.0 スキーマおよび検証ツール（`tests/vendor/keishi-kjf/`, `tests/vendor/keishi-replay/`）は MIT License のもとで [yasushi00/keishi-kjf](https://github.com/yasushi00/keishi-kjf) および [yasushi00/keishi-replay](https://github.com/yasushi00/keishi-replay) を参照・利用しています。
 - `ai-templates/gas-quadivex-ai/Code.gs` は MIT License（Copyright (c) 2026 Yasushi Ishizuka）のもとで [yasushi00/Quadivex](https://github.com/yasushi00/Quadivex)（`enhanced_engine.c`, QDX3 / level 10）を純 JavaScript（GAS）へ完全移植したものです。
 - `ai-templates/gas-webkc-rust-ai/Code.gs` は MIT License（Copyright (c) 2026 Bizan Nishimura）のもとで [lipoyang/WebKC](https://github.com/lipoyang/WebKC)（`src/board.rs`, `src/engine.rs`, Level 7）を純 JavaScript（GAS）へ完全移植したものです。
+- `webkc-super-ultra/` は MIT License（Copyright (c) 2026 Bizan Nishimura）のもとで [lipoyang/WebKC](https://github.com/lipoyang/WebKC) をベースに「超超むず（`SuperUltraKeishiEngine`）」を組み込んだブラウザ対戦用一式です。

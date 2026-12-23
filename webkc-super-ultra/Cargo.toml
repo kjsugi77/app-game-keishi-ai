@@ -1,0 +1,16 @@
+[package]
+name = "webkc_rust"
+version = "0.1.0"
+authors = ["lipoyang"]
+description = "WebKC"
+license = "MIT"
+repository = "https://github.com/lipoyang/WebKC"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rand = "0.8"
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen = "0.2"

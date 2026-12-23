@@ -1,0 +1,54 @@
+body {
+    background-color: #BBDEFB; /* 背景色 うすい青 */
+    font-size: 1.5rem; /* フォントサイズ1.2倍 */
+}
+
+/* 盤面部 と フォーム部 のスタイル */
+.board-col, .form-col {
+  padding: 8px;
+  display: flex; /* 縦にも横にも並べられるように */
+}
+
+/********** 横長画面のとき（PCなど） **********/
+/* 盤面部 */
+.horizontal .board-col {
+  flex-direction: row; /* 横並び */
+  flex: 0 0 50%;    /* 横幅は画面の半分 */
+  max-width: 50%;   /* 横幅は画面の半分 */
+  justify-content: end; /* 右寄せ */
+  align-items:start;    /* 上寄せ */
+}
+/* フォーム部 */
+.horizontal .form-col {
+  flex-direction: row; /* 横並び */
+  flex: 0 0 50%;    /* 横幅は画面の半分 */
+  max-width: 50%;   /* 横幅は画面の半分 */
+  justify-content: start; /* 左寄せ */
+  align-items:start;      /* 上寄せ */
+}
+
+/********** 縦長画面のとき（スマホなど） **********/
+/* 盤面部 */
+.vertical .board-col {
+  flex-direction: column; /* 縦並び */
+  flex: 0 0 100%;    /* 横幅は画面の全部 */
+  max-width: 100%;   /* 横幅は画面の全部 */
+  justify-content: start; /* 上寄せ */
+  align-items: center;    /* 左右は中央 */
+}
+/* フォーム部 */
+.vertical .form-col {
+  flex-direction: column; /* 縦並び */
+  flex: 0 0 100%;    /* 横幅は画面の全部 */
+  max-width: 100%;   /* 横幅は画面の全部 */
+  justify-content: start; /* 上寄せ */
+  align-items: center;    /* 左右は中央 */
+}
+
+/* フォームの行 */
+.row-item {
+  margin-bottom: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

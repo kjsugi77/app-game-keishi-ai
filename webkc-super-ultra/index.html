@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>WebKC + 超超むず - 形四アプリ</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, minimum-scale=1.0, initial-scale=1, user-scalable=yes">
+
+  <!-- Bootstrap と 独自CSS -->
+  <link rel="stylesheet" href="css/bootstrap.min.css" />
+  <link rel="stylesheet" href="webkc.css" />
+</head>
+<body>
+
+<h2 class="text-center my-3">WebKC + 超超むず - 形四アプリ</h2>
+
+<!-- レイアウト全体 (横幅いっぱい、中身は並び替え可、幅が足りないなら折り返す) -->
+<div id="layout" class="container-fluid d-flex flex-wrap">
+
+  <!-- 盤面部 -->
+  <div class="board-col">
+      <canvas id="canvasBoard"></canvas>
+  </div>
+
+  <!-- フォーム部 -->
+  <div class="form-col">
+    <div id="form-area" style="display: inline-block; font-size: 1.2rem">
+
+      <div class="row-item">
+        <span>あなたは</span>
+        <select id="selectMove" class="form-select w-auto">
+          <option value="0">先手</option>
+          <option value="1">後手</option>
+        </select>
+        <span>レベル</span>
+        <select id="selectLevel" class="form-select w-auto">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="super_ultra" selected>超超むず (KjSugi77)</option>
+        </select>
+      </div>
+
+      <div class="row-item">
+        <span>配置</span>
+        <select id="selectGameType" class="form-select w-auto">
+          <option value="0">96番勝負</option>
+          <option value="1">ランダム</option>
+        </select>
+        <select id="selectGameNum" class="form-select w-auto"></select>
+        <button id="buttonChange" class="btn btn-primary" style="display:none">チェンジ</button>
+      </div>
+
+      <div class="row-item">
+        <button id="buttonStart" class="btn btn-primary w-100">対局開始</button>
+      </div>
+
+      <div class="row-item">
+        <span>手番</span><span id="textTurn" style="font-weight: bold; font-size: 1.5rem;">対局前</span>
+        <span id="textTurnNum">0</span><span>手目</span>
+        <button id="buttonUndo" class="btn btn-primary">戻る</button>
+        <button id="buttonRedo" class="btn btn-primary">進む</button>
+      </div>
+
+      <div class="row-item">
+        <small id="textThinkInfo" class="text-muted"></small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- メッセージボックス -->
+<div class="modal fade" id="alertModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <h5 class="modal-title" id="alertTitle">タイトル</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body" id="alertMessage">
+        メッセージ
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- JavaScript -->
+<script src="lib/bootstrap.bundle.min.js"></script>
+<script src="kifu.js"></script>
+<script type="module" src="webkc.js"></script>
+
+</body>
+</html>
